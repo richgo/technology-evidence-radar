@@ -1,0 +1,23 @@
+name: Validate evidence and reproduce benchmark
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate records and run tests
+        run: |
+          python3 atlas.py validate
+          python3 -m unittest discover -s tests -v
+      - name: Verify checked-in browser snapshot is reproducible
+        run: |
+          python3 atlas.py build
+          git diff --exit-code -- web/data.js web/data.json
+      - name: Recompute isolated benchmark
+        run: python3 benchmark.py

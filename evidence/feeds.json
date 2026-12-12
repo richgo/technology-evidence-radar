@@ -1,0 +1,33 @@
+{
+  "approved_feeds": [
+    {
+      "publisher": "SQLite",
+      "origin": "https://sqlite.org",
+      "path_prefixes": [
+        "/queryplanner.html",
+        "/eqp.html"
+      ]
+    },
+    {
+      "publisher": "OpenTelemetry",
+      "origin": "https://opentelemetry.io",
+      "path_prefixes": [
+        "/docs/concepts/"
+      ]
+    },
+    {
+      "publisher": "Model Context Protocol",
+      "origin": "https://modelcontextprotocol.io",
+      "path_prefixes": [
+        "/specification/"
+      ]
+    }
+  ],
+  "canonical_tags": [
+    "query-plans",
+    "indexing",
+    "distributed-tracing",
+    "agent-protocols",
+    "interoperability"
+  ]
+}

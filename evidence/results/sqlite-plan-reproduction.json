@@ -1,0 +1,16 @@
+{
+  "id": "sqlite-plan-reproduction",
+  "title": "SQLite covering-index reproduction",
+  "status": "Reproduced",
+  "summary": "Test of query plan shape and result equality. It does not measure performance.",
+  "metrics": {
+    "SQLite version": "3.53.1",
+    "Baseline plan": "SEARCH fruit USING INDEX fruit_narrow (name=? AND state=?); USE TEMP B-TREE FOR ORDER BY",
+    "Covering plan": "SEARCH fruit USING COVERING INDEX fruit_covering (name=? AND state=?)",
+    "Identical returned rows": true,
+    "Rows returned": 200,
+    "Rows seeded": 2400
+  },
+  "recorded_on": "2026-12-12",
+  "independent_replication": false
+}

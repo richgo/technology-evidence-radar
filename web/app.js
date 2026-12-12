@@ -24,7 +24,7 @@ const pill = ring => '<span class="badge" style="--tone:'+colour(ring)+';--bg:'+
 const date = s => new Date(s+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const modal = $('#modal');
 let db, current, edition, domain='', view='radar';
-const page = () => ['research','lab','process'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'radar';
+const page = () => ['graph','research','lab','process'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'radar';
 const editions = () => db.editions.map(e=>'<option value="'+html(e.id)+'" '+(e.id===edition.id?'selected':'')+'>'+html(e.label)+' · '+date(e.as_of)+'</option>').join('');
 const timeline = item => db.decisions.filter(d=>d.entry===item.id && d.date<=edition.as_of).sort((a,b)=>b.date.localeCompare(a.date));
 const latest = item => timeline(item)[0];
@@ -40,8 +40,8 @@ function heading(title, text, other=''){
 function render(){
   document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+page())a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   const screen=page();
-  $('#main').innerHTML=screen==='research'?research():screen==='lab'?lab():screen==='process'?processView():radarPage();
-  document.title=({radar:'Technology radar',research:'Evidence library',lab:'Experiments',process:'How it works'})[screen]+' · Evidence Atlas';
+  $('#main').innerHTML=screen==='graph'?graphPage():screen==='research'?research():screen==='lab'?lab():screen==='process'?processView():radarPage();
+  document.title=({radar:'Technology radar',graph:'Evidence graph',research:'Evidence library',lab:'Experiments',process:'How it works'})[screen]+' · Evidence Atlas';
 }
 function radarPage(){
   const items=visible();
@@ -104,7 +104,7 @@ function detail(i){
   return '<div class="between"><div class="micro">'+html(i.domain)+'</div>'+pill(d.ring)+'</div><h2>'+html(i.title)+'</h2><p class="intro">'+html(i.use_case)+'</p><div class="facts"><div><small>Market maturity</small><strong>'+html(i.maturity)+'</strong></div><div><small>Evidence strength</small><strong>'+html(strength)+'</strong></div></div>'+
     '<div class="story"><h3>'+icon('trace')+(d.previous_ring?'Why it moved':'Why '+html(d.ring.toLowerCase())+'?')+'</h3><p>'+html(d.reason)+'</p></div>'+
     '<div class="drawer-links">'+linkRow('evidence','book','Inspect evidence ('+linked(i).length+')',i.id)+(run?linkRow('run','lab','Benchmark · '+run.status,run.id):'')+linkRow('history','history','Decision history',i.id)+'</div>'+
-    '<div class="version"><span>'+date(d.date)+'</span><span>'+(d.simulation?'Illustrative decision':html(d.owner))+'</span></div><div class="actions">'+button('propose',icon('branch')+'Propose a change',i.id,'primary')+button('ask','Ask about this',i.id)+'</div>';
+    '<div class="version"><span>'+date(d.date)+'</span><span>'+(d.simulation?'Illustrative decision':html(d.owner))+'</span></div><div class="actions">'+button('propose',icon('branch')+'Propose a change',i.id,'primary')+button('ask','Ask about this',i.id)+button('graph-open','Explore graph',i.id)+'</div>';
 }
 function claimCard(c){
   return '<article class="panel card"><span class="micro">'+html(c.status)+'</span><h3>'+html(c.title)+'</h3><p>'+html(c.statement)+'</p><p><strong>Scope:</strong> '+html(c.scope)+'</p>'+(c.excerpt?'<blockquote>'+html(c.excerpt)+'</blockquote>':'')+'<small>'+html(c.locator)+'</small><div class="actions">'+external(c.source_url,c.source_title)+'</div>'+(c.tags||[]).map(t=>'<span class="badge">'+html(t)+'</span> ').join('')+'</article>';
@@ -170,6 +170,121 @@ function propose(i){
     e.target.oninput=()=>{$('#draft').innerHTML=''};
   };
 }
+const graphKinds = {
+  catalog:['Atlas','#125951'], domain:['Domain','#425f62'],
+  technology:['Technology','#125951'], claim:['Claim','#244a9f'],
+  source:['Source','#755525'], tag:['Topic tag','#476863'],
+  hypothesis:['Hypothesis','#763d88'], decision:['Decision','#234e79'],
+  run:['Benchmark','#28684b'],
+};
+let graphKey,graphDepth=1,graphTrail=[];
+function graphModel(){return window.atlasGraphModel(db,edition.as_of)}
+function nodeTitle(s,limit){
+  const out=[];
+  for(const word of s.split(/\s+/)) {
+    const last=out.length-1;
+    if(last>=0 && out[last].length+word.length+1<=limit)out[last]+=' '+word;
+    else out.push(word);
+  }
+  return out.length<=2?out.map(x=>x.length>limit?x.slice(0,limit-1)+'…':x)
+    :[out[0].slice(0,limit),out[1].slice(0,limit-1)+'…'];
+}
+function graphDiagram(g,key) {
+  const {distance,links}=g.neighborhood(key,graphDepth);
+  const deepest=Math.max(...distance.values());
+  const cols=Array.from({length:deepest+1},(_,j)=>[...distance.keys()].filter(x=>distance.get(x)===j));
+  const compact=matchMedia('(max-width:570px)').matches;
+  const width=compact?360:deepest===2?920:700, card=compact?156:deepest===2?235:255;
+  let height=Math.max(360,cols.reduce((n,c)=>Math.max(n,c.length),0)*84+72);
+  const pos=new Map(), headings=[];
+  if(compact){
+    let y=22;
+    cols.forEach((ids,j)=>{
+      headings[j]={x:18,y};
+      const columns=ids.length===1?1:2;
+      ids.forEach((id,k)=>pos.set(id,{
+        x:columns===1?(width-card)/2:18+(k%columns)*168,
+        y:y+14+Math.floor(k/columns)*69,
+      }));
+      y+=Math.ceil(ids.length/columns)*69+33;
+    });
+    height=y-12;
+  }else{
+    cols.forEach((ids,j)=>{
+      headings[j]={x:deepest?26+j*(width-card-52)/deepest:(width-card)/2,y:29};
+      ids.forEach((id,k)=>pos.set(id,{x:headings[j].x,y:48+((height-66)*(k+.5))/ids.length-29}));
+    });
+  }
+  const connectors=links.map(l=>{
+    const p=pos.get(l.from), q=pos.get(l.to), left=p.x<=q.x?p:q,right=left===p?q:p;
+    const a=left.x+card,b=left.y+29,d=right.y+29;
+    let c=right.x, path;
+    if(compact&&p.y!==q.y){
+      const top=p.y<q.y?p:q,bottom=top===p?q:p;
+      const x1=top.x+card/2,x2=bottom.x+card/2, y1=top.y+58,y2=bottom.y,m=(y1+y2)/2;
+      path='M '+x1+' '+y1+' C '+x1+' '+m+' '+x2+' '+m+' '+x2+' '+y2;
+    } else if(right.x===left.x){
+      c=right.x+card;
+      path='M '+a+' '+b+' C '+(a+19)+' '+b+' '+(c+19)+' '+d+' '+c+' '+d;
+    } else {
+      const m=(a+c)/2;
+      path='M '+a+' '+b+' C '+m+' '+b+' '+m+' '+d+' '+c+' '+d;
+    }
+    return '<path class="graph-edge'+(l.from===key||l.to===key?' primary-edge':'')+'" d="'+path+'"><title>'+html(g.nodes.get(l.from).title+' '+l.verb+' '+g.nodes.get(l.to).title)+'</title></path>';
+  }).join('');
+  const cards=[...distance.keys()].map(id=>{
+    const n=g.nodes.get(id),{x,y}=pos.get(id),[label,color]=graphKinds[n.kind],focus=id===key;
+    const lines=nodeTitle(n.title,compact?21:deepest===2?25:29);
+    return '<g class="graph-node'+(focus?' graph-focus':'')+'" tabindex="0" role="button" aria-label="'+html(label+': '+n.title)+'" aria-pressed="'+focus+'" data-act="graph-node" data-id="'+html(id)+'" transform="translate('+x+' '+y+')" style="--node:'+color+'"><title>'+html(n.title)+'</title><rect width="'+card+'" height="58" rx="10"/><circle cx="15" cy="15" r="4"/><text class="graph-node-kind" x="25" y="19">'+label+'</text><text class="graph-node-title" x="13" y="'+(lines.length===1?42:35)+'">'+lines.map((line,i)=>'<tspan x="13" dy="'+(i?16:0)+'">'+html(line)+'</tspan>').join('')+'</text></g>';
+  }).join('');
+  return '<div class="graph-scroll" role="region" aria-label="Scrollable evidence diagram" tabindex="0"><svg class="evidence-diagram" viewBox="0 0 '+width+' '+height+'" role="group" aria-label="Interactive graph. Select a node to follow its connections.">'+
+    headings.map(({x,y},j)=>'<text class="graph-col" x="'+x+'" y="'+y+'">'+['FOCUS','DIRECT CONNECTIONS','TWO STEPS AWAY'][j]+'</text>').join('')+
+    connectors+cards+'</svg></div><div class="graph-caption"><span>'+distance.size+' nodes · '+links.length+' '+(links.length===1?'link':'links')+'</span><span>Click a node to follow its links</span></div>';
+}
+function graphDetail(g,key){
+  const n=g.nodes.get(key),d=n.data;
+  const sections={
+    catalog:()=>'<p>Choose a domain to see the technologies it contains, then follow their published evidence.</p>',
+    domain:()=>'<p>A domain groups technologies with related use cases. Follow any technology to its published evidence.</p>',
+    technology:()=>'<p>'+html(d.summary)+'</p><p class="graph-note">'+html(d.use_case)+'</p>',
+    claim:()=>'<p>'+html(d.statement)+'</p><p class="graph-note"><strong>Scope:</strong> '+html(d.scope)+'</p>',
+    source:()=>d.passages.map(p=>'<p class="graph-note">'+html(p.locator)+'</p><blockquote>'+html(p.excerpt)+'</blockquote>').join('')+'<p>'+external(d.url,'Open original source')+'</p>',
+    tag:()=>'<p>Canonical topic tag. Related claims appear here because a curator accepted this tag, not because a model guessed a connection.</p>',
+    hypothesis:()=>'<p>'+html(d.gap)+'</p><p class="graph-note"><strong>Test plan:</strong> '+html(d.plan)+'</p>',
+    decision:()=>'<p>'+html(d.reason)+'</p><p class="graph-note"><strong>Revisit if:</strong> '+html(d.revisit)+'</p><small>'+date(d.date)+(d.simulation?' · Illustrative decision':'')+'</small>',
+    run:()=>'<p>'+html(d.summary)+'</p><dl class="graph-metrics">'+Object.entries(d.metrics).map(([k,v])=>'<dt>'+html(k)+'</dt><dd>'+html(v)+'</dd>').join('')+'</dl>',
+  };
+  return '<aside class="panel graph-detail detail" id="graph-inspector" tabindex="-1"><div class="tag">'+graphKinds[n.kind][0]+'</div><h2>'+html(n.title)+'</h2>'+sections[n.kind]()+ 
+    '<div class="graph-neighbors"><div class="micro">Direct connections</div>'+g.adjacent(key).map(e=>{
+      const target=g.nodes.get(e.key), [label,color]=graphKinds[target.kind];
+      return '<button data-act="graph-node" data-id="'+html(e.key)+'" style="--node:'+color+'"><span><small>'+html(e.verb)+' · '+label+'</small><strong>'+html(target.title)+'</strong></span>'+icon('right')+'</button>';
+    }).join('')+'</div></aside>';
+}
+function graphPage(){
+  const g=graphModel();
+  if(!g.nodes.has(graphKey))graphKey=g.nodes.has('technology:'+current?.id)?'technology:'+current.id:g.atlas;
+  const targets=[...g.nodes.values()].filter(x=>x.kind==='technology');
+  return heading('Evidence graph','Follow the links from a recommendation to what supports it.',
+    '<label class="edition"><span class="micro">Radar edition</span><select id="edition">'+editions()+'</select></label>')+
+    '<div class="workspace graph-workspace"><section class="panel graph-board" aria-label="Evidence graph canvas"><div class="graph-toolbar">'+
+    '<div class="graph-tools"><button data-act="graph-home">All domains</button><label class="graph-select"><span class="micro">Jump to</span><select id="graph-jump" aria-label="Jump to technology"><option value="">Select a technology</option>'+targets.map(n=>'<option value="'+html(n.key)+'" '+(n.key===graphKey?'selected':'')+'>'+html(n.title)+'</option>').join('')+'</select></label>'+
+    (graphTrail.some(x=>g.nodes.has(x))?'<button data-act="graph-back">← Back</button>':'')+
+    '</div><div class="segmented" aria-label="Graph depth">'+[1,2].map(n=>'<button data-act="graph-depth" data-id="'+n+'" aria-pressed="'+(graphDepth===n)+'">'+(n===1?'1 step':'2 steps')+'</button>').join('')+'</div></div>'+
+    graphDiagram(g,graphKey)+'</section>'+graphDetail(g,graphKey)+'</div>';
+}
+function focusGraph(key, options={}){
+  const g=graphModel();
+  if(!g.nodes.has(key))return;
+  if(graphKey!==key && options.record!==false && g.nodes.has(graphKey))graphTrail.push(graphKey);
+  graphKey=key;
+  if(page()!=='graph'){location.hash='graph';return;}
+  render();
+  if(options.inspect) {
+    $('#graph-inspector').focus({preventScroll:true});
+    if(matchMedia('(max-width:850px)').matches)$('#graph-inspector').scrollIntoView({block:'start'});
+  }
+}
+
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const {act,id}=b.dataset,i=entry(id);
@@ -179,14 +294,28 @@ document.addEventListener('click',e=>{
     if(act==='select'&&matchMedia('(max-width:850px)').matches)$('#detail').scrollIntoView({block:'start'});
     if(!e.detail) [...document.querySelectorAll('[data-act]')].find(x=>x.dataset.act===act&&x.dataset.id===id)?.focus({preventScroll:true});
   }
+  if(act==='graph-open')focusGraph('technology:'+id);
+  if(act==='graph-node')focusGraph(id,{inspect:true});
+  if(act==='graph-home')focusGraph('catalog:atlas',{inspect:true});
+  if(act==='graph-back'){
+    while(graphTrail.length){
+      const previous=graphTrail.pop();
+      if(graphModel().nodes.has(previous)){focusGraph(previous,{record:false,inspect:true});break;}
+    }
+  }
+  if(act==='graph-depth'){
+    graphDepth=Number(id);render();
+    document.querySelector('[data-act="graph-depth"][data-id="'+id+'"]').focus({preventScroll:true});
+  }
   if(act==='history')history(i);
   if(act==='evidence')open('Evidence trail',i.title,'<p>'+html(i.summary)+'</p>'+linked(i).map(claimCard).join(''));
   if(act==='run')open('Isolated benchmark','Recorded result',runCard(db.runs.find(r=>r.id===id)));
   if(act==='propose')propose(i);
   if(act==='ask')ask(i);
 });
-document.addEventListener('keydown',e=>{if(e.target.matches('g.blip')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
+document.addEventListener('keydown',e=>{if(e.target.matches('g.blip, g.graph-node')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
 document.addEventListener('change',e=>{
+  if(e.target.id==='graph-jump'){if(e.target.value)focusGraph(e.target.value,{inspect:true});return;}
   if(e.target.id==='edition')edition=db.editions.find(x=>x.id===e.target.value);
   else if(e.target.id==='domain')domain=e.target.value;else return;
   render();$('#'+e.target.id)?.focus({preventScroll:true});
@@ -200,7 +329,7 @@ $('#ask').onclick=()=>ask();
 $('#close').onclick=()=>modal.close();
 modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()}});
 window.addEventListener('hashchange',()=>{if(db){render();window.scrollTo(0,0)}});
-matchMedia('(max-width:570px)').addEventListener('change',()=>{if(db&&page()==='radar')render()});
+matchMedia('(max-width:570px)').addEventListener('change',()=>{if(db&&['radar','graph'].includes(page()))render()});
 async function init(){
   try{
     db=window.ATLAS_DATA||await fetch('/data.json').then(r=>{if(!r.ok)throw Error('Index unavailable');return r.json()});

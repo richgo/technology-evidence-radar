@@ -13,6 +13,19 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 
 Open http://127.0.0.1:8000. The site is a read-only projection. It does not make any writes or send queries outside the browser.
 
+## Explore the evidence graph
+
+Choose **Graph** in the navigation, or **Explore graph** on a radar card. Click
+a node to make it the focus; select **2 steps** to see its wider neighbourhood.
+The inspector explains each connection and lets you follow it without using
+the diagram. Use **All domains** for the overview and **Back** to retrace a path.
+Dates constrain published radar decisions and linked benchmark runs; citations
+and topic tags come from the current curated snapshot. Edges express recorded
+relationships, not model-generated similarity.
+
+For the GitHub ZIP, extract the entire archive before opening `web/index.html`
+in a browser. Do not launch it from inside the ZIP viewer.
+
 ## Three acceptance journeys
 
 1. **Find an evidence gap.** Ask whether SQLite covering indexes improve p95 latency. The indexed evidence establishes query plan shape, not workload performance. Open the linked hypothesis and inspect the proposed paired workload, write and storage guardrails.

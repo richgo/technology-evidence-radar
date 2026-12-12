@@ -148,3 +148,52 @@ blockquote{font-family:var(--display);font-style:italic;font-size:17px;color:var
 .card .actions+.badge{margin-top:12px}
 .blip{pointer-events:bounding-box}
 @media(max-width:570px){.edition{width:100%;min-width:0;justify-content:space-between}.edition select{min-width:0;max-width:calc(100% - 60px)}.edition .micro{flex:0 0 50px}.heading h2{font-size:27px}.heading .micro{text-align:right}}
+
+/* The evidence view shares the radar palette but shows typed lineage, not rank. */
+.graph-workspace{align-items:start}
+.graph-board{overflow:hidden}
+.graph-toolbar,.graph-caption,.graph-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.graph-toolbar{justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--line)}
+.graph-select{display:flex;align-items:center;gap:8px}
+.graph-select select{max-width:220px}
+.graph-scroll{overflow:auto;max-height:70vh;overscroll-behavior-inline:contain;background-color:#f8faf6;background-image:radial-gradient(#cbd6d0 1px,transparent 1px);background-size:16px 16px}
+.graph-scroll:focus-visible{outline-offset:-4px}
+.evidence-diagram{display:block;width:100%;min-width:620px}
+.graph-caption{justify-content:space-between;padding:11px 16px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+.graph-col,.graph-node-kind{font:600 10px var(--mono);letter-spacing:.1em;fill:#52696b;text-transform:uppercase}
+.graph-node{cursor:pointer}
+.graph-node rect{fill:#fff;stroke:#c6d1cc;stroke-width:1.2}
+.graph-node circle,.graph-node-kind{fill:var(--node)}
+.graph-node-title{font:600 14px "Segoe UI",Arial,sans-serif;fill:var(--ink)}
+.graph-focus rect{fill:#15373b;stroke:#15373b}
+.graph-focus circle,.graph-focus .graph-node-kind{fill:#c9f991}
+.graph-focus .graph-node-title{fill:white}
+.graph-node:hover rect,.graph-node:focus-visible rect{stroke:#236c60;stroke-width:2.5}
+.graph-node:focus-visible{outline:none}
+.graph-focus:hover rect,.graph-focus:focus-visible rect{stroke:#9ace6a}
+.graph-edge{fill:none;stroke:#a9bdb8;stroke-width:1.4}
+.graph-edge.primary-edge{stroke:#608d84;stroke-width:2}
+.graph-detail h2{margin-bottom:13px}
+.graph-detail .graph-note{margin-top:13px;color:var(--muted)}
+.graph-detail blockquote{margin:13px 0;border-left:3px solid #abc7bc;padding-left:13px;font-family:var(--display);font-size:19px}
+.graph-neighbors{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+.graph-neighbors button{width:100%;text-align:left;justify-content:space-between;margin-top:8px;padding:9px 10px;border-left:3px solid var(--node);white-space:normal}
+.graph-neighbors small,.graph-neighbors strong{display:block;overflow-wrap:anywhere}
+.graph-neighbors small{color:var(--muted);font-weight:500}
+.graph-metrics{font-size:13px;overflow-wrap:anywhere}
+.graph-metrics dt{font-weight:650;margin-top:8px}.graph-metrics dd{margin-inline-start:0}
+@media(max-width:540px){
+  nav{gap:clamp(9px,3vw,16px)}
+  nav a{font-size:13px}
+  .graph-tools{width:100%}
+  .graph-select .micro{display:none}
+  .graph-select select{max-width:52vw}
+  .graph-scroll{max-height:52vh}
+}
+@media(max-width:570px){
+  .evidence-diagram{min-width:0}
+  .graph-node-title{font-size:12px}
+  .graph-node-kind,.graph-col{font-size:9px}
+  .graph-scroll{max-height:66vh}
+  .graph-select select{width:52vw}
+}

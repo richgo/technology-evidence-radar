@@ -21,3 +21,14 @@ jobs:
           git diff --exit-code -- web/data.js web/data.json
       - name: Recompute isolated benchmark
         run: python3 benchmark.py
+  graph-browser:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Open the extracted graph in Microsoft Edge
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.62.1
+          node tests/graph-browser.cjs

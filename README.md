@@ -1,5 +1,11 @@
 # Evidence Atlas
 
+[![Watch the Evidence Atlas feature reel (46 seconds)](docs/media/evidence-atlas-feature-poster.jpg)](docs/media/evidence-atlas-feature-reel.mp4)
+
+**[Watch the feature reel · 46 seconds](docs/media/evidence-atlas-feature-reel.mp4)** · [Download MP4](docs/media/evidence-atlas-feature-reel.mp4?raw=true)
+
+See the 3D graph become a technology radar, trace a decision to its evidence, and turn a gap into a testable hypothesis. The reel also shows how to curate a new domain with suggested sources and bulk URL intake.
+
 A private, standalone, Git-first prototype of an interactive technology radar. The included edition uses only public technology sources and synthetic benchmark data. It contains no colleague policies, customer data, or organisational recommendation. ForgeKit and SageKit are not dependencies.
 
 ## Run the demo

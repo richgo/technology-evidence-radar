@@ -31,4 +31,6 @@ jobs:
       - name: Open the extracted graph in Microsoft Edge
         run: |
           npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.62.1
+          node --test tests/space-data.cjs
           node tests/graph-browser.cjs
+          node tests/space-browser.cjs

@@ -24,7 +24,25 @@ const pill = ring => '<span class="badge" style="--tone:'+colour(ring)+';--bg:'+
 const date = s => new Date(s+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const modal = $('#modal');
 let db, current, edition, domain='', view='radar';
-const page = () => ['graph','research','lab','process'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'radar';
+const routes=['space','radar','graph','research','lab','process'];
+const page=()=>routes.includes(location.hash.slice(1))?location.hash.slice(1):'space';
+let spaceMode='synthetic',spaceSelection=null,unmountSpace=null;
+function mountSpace(){
+  const mount=$('#space-mount');
+  const dataset=spaceMode==='curated'?window.ATLAS_SPACE_DATA.curated(db,edition.as_of):window.ATLAS_SPACE_DATA.demo();
+  if(!window.ATLAS_SPACE){
+    mount.innerHTML='<p class="loading">The 3D assets did not load. Extract the whole ZIP before opening this HTML file.</p>';
+    return;
+  }
+  const cleanup=window.ATLAS_SPACE.mount(mount,dataset,{
+    mode:spaceMode,selectedId:spaceSelection,
+    onModeChange(mode){
+      if(mode===spaceMode||!['synthetic','curated'].includes(mode))return;
+      spaceMode=mode;spaceSelection=null;render();
+    }
+  });
+  unmountSpace=typeof cleanup==='function'?cleanup:null;
+}
 const editions = () => db.editions.map(e=>'<option value="'+html(e.id)+'" '+(e.id===edition.id?'selected':'')+'>'+html(e.label)+' · '+date(e.as_of)+'</option>').join('');
 const timeline = item => db.decisions.filter(d=>d.entry===item.id && d.date<=edition.as_of).sort((a,b)=>b.date.localeCompare(a.date));
 const latest = item => timeline(item)[0];
@@ -38,10 +56,13 @@ function heading(title, text, other=''){
   return '<div class="hero"><div><div class="tag">Open technology &nbsp;/&nbsp; Demo edition</div><h1>'+title+'</h1><p>'+text+'</p></div>'+other+'</div>';
 }
 function render(){
-  document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+page())a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(unmountSpace){unmountSpace();unmountSpace=null;}
   const screen=page();
-  $('#main').innerHTML=screen==='graph'?graphPage():screen==='research'?research():screen==='lab'?lab():screen==='process'?processView():radarPage();
-  document.title=({radar:'Technology radar',graph:'Evidence graph',research:'Evidence library',lab:'Experiments',process:'How it works'})[screen]+' · Evidence Atlas';
+  document.body.classList.toggle('space-mode',screen==='space');
+  document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+screen)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  document.title=({space:'3D Knowledge Graph',radar:'Technology radar',graph:'Evidence graph',research:'Evidence library',lab:'Experiments',process:'How it works'})[screen]+' · Evidence Atlas';
+  $('#main').innerHTML=screen==='space'?'<div id="space-mount"></div>':screen==='graph'?graphPage():screen==='research'?research():screen==='lab'?lab():screen==='process'?processView():radarPage();
+  if(screen==='space')mountSpace();
 }
 function radarPage(){
   const items=visible();
@@ -104,7 +125,7 @@ function detail(i){
   return '<div class="between"><div class="micro">'+html(i.domain)+'</div>'+pill(d.ring)+'</div><h2>'+html(i.title)+'</h2><p class="intro">'+html(i.use_case)+'</p><div class="facts"><div><small>Market maturity</small><strong>'+html(i.maturity)+'</strong></div><div><small>Evidence strength</small><strong>'+html(strength)+'</strong></div></div>'+
     '<div class="story"><h3>'+icon('trace')+(d.previous_ring?'Why it moved':'Why '+html(d.ring.toLowerCase())+'?')+'</h3><p>'+html(d.reason)+'</p></div>'+
     '<div class="drawer-links">'+linkRow('evidence','book','Inspect evidence ('+linked(i).length+')',i.id)+(run?linkRow('run','lab','Benchmark · '+run.status,run.id):'')+linkRow('history','history','Decision history',i.id)+'</div>'+
-    '<div class="version"><span>'+date(d.date)+'</span><span>'+(d.simulation?'Illustrative decision':html(d.owner))+'</span></div><div class="actions">'+button('propose',icon('branch')+'Propose a change',i.id,'primary')+button('ask','Ask about this',i.id)+button('graph-open','Explore graph',i.id)+'</div>';
+    '<div class="version"><span>'+date(d.date)+'</span><span>'+(d.simulation?'Illustrative decision':html(d.owner))+'</span></div><div class="actions">'+button('propose',icon('branch')+'Propose a change',i.id,'primary')+button('ask','Ask about this',i.id)+button('graph-open','Explore graph',i.id)+button('space-open','Explore in 3D',i.id)+'</div>';
 }
 function claimCard(c){
   return '<article class="panel card"><span class="micro">'+html(c.status)+'</span><h3>'+html(c.title)+'</h3><p>'+html(c.statement)+'</p><p><strong>Scope:</strong> '+html(c.scope)+'</p>'+(c.excerpt?'<blockquote>'+html(c.excerpt)+'</blockquote>':'')+'<small>'+html(c.locator)+'</small><div class="actions">'+external(c.source_url,c.source_title)+'</div>'+(c.tags||[]).map(t=>'<span class="badge">'+html(t)+'</span> ').join('')+'</article>';
@@ -295,6 +316,10 @@ document.addEventListener('click',e=>{
     if(!e.detail) [...document.querySelectorAll('[data-act]')].find(x=>x.dataset.act===act&&x.dataset.id===id)?.focus({preventScroll:true});
   }
   if(act==='graph-open')focusGraph('technology:'+id);
+  if(act==='space-open'&&i){
+    spaceMode='curated';spaceSelection='technology:'+id;
+    location.hash='space';
+  }
   if(act==='graph-node')focusGraph(id,{inspect:true});
   if(act==='graph-home')focusGraph('catalog:atlas',{inspect:true});
   if(act==='graph-back'){
@@ -328,6 +353,7 @@ document.addEventListener('input',e=>{
 $('#ask').onclick=()=>ask();
 $('#close').onclick=()=>modal.close();
 modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()}});
+$('.skip').addEventListener('click',e=>{e.preventDefault();$('#main').focus();});
 window.addEventListener('hashchange',()=>{if(db){render();window.scrollTo(0,0)}});
 matchMedia('(max-width:570px)').addEventListener('change',()=>{if(db&&['radar','graph'].includes(page()))render()});
 async function init(){

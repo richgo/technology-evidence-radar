@@ -14,7 +14,7 @@ async function run() {
       const p=await context.newPage(), errors=[];
       p.setDefaultTimeout(5000);
       p.on('pageerror',e=>errors.push(e.message));
-      await p.goto(index);
+      await p.goto(index+'#radar');
       await p.getByRole('heading',{name:'Technology radar'}).waitFor();
       await p.getByRole('button',{name:'Explore graph',exact:true}).click();
       await p.getByRole('heading',{name:'Evidence graph',exact:true}).waitFor();

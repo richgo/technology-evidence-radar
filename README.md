@@ -13,18 +13,33 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 
 Open http://127.0.0.1:8000. The site is a read-only projection. It does not make any writes or send queries outside the browser.
 
-## Explore the evidence graph
+## Explore the 3D Atlas
 
-Choose **Graph** in the navigation, or **Explore graph** on a radar card. Click
-a node to make it the focus; select **2 steps** to see its wider neighbourhood.
-The inspector explains each connection and lets you follow it without using
-the diagram. Use **All domains** for the overview and **Back** to retrace a path.
-Dates constrain published radar decisions and linked benchmark runs; citations
-and topic tags come from the current curated snapshot. Edges express recorded
-relationships, not model-generated similarity.
+For the GitHub ZIP, extract the **entire archive** before opening
+`web/index.html` in a browser. Do not launch it from inside the ZIP viewer.
 
-For the GitHub ZIP, extract the entire archive before opening `web/index.html`
-in a browser. Do not launch it from inside the ZIP viewer.
+The default **3D Atlas** opens a deterministic synthetic load test: **6,152
+nodes and 10,012 typed edges across eight technology domains**. Drag to orbit,
+zoom in, and select a node to inspect its edges. Search for **Streaming agent
+interfaces** and follow a link to model serving, observability or evaluation,
+or isolate its neighbourhood to make individual connections easier to read.
+The fictional records have no meaningful research findings or recommendations.
+
+Switch to **Curated** to explore the original source-backed graph. To start
+from a specific technology, use **Explore in 3D** on its radar card.
+**Graph tree** retains the accessible two-dimensional lineage view, including
+edition controls. The 3D Curated mode shares the selected radar edition.
+Dates constrain decisions and linked runs; citations and tags are taken from
+the current snapshot. The preview runs offline from local assets and makes
+no calls to an LLM, graph database, or external CDN.
+
+`web/space-data.js` builds the stress fixture in memory and adapts the real OKF
+projection for the viewer. Nodes have stable identifiers, typed records and
+XYZ positions; edges have source, target and relation labels. Positions are
+visual layout, not similarity scores. This fixture measures browsing and
+rendering at thousands of nodes; it does not validate corpus quality or
+enterprise deployment. Run `node --test tests/space-data.cjs` to check fixture
+integrity and isolation from the curated corpus.
 
 ## Three acceptance journeys
 

@@ -197,3 +197,16 @@ blockquote{font-family:var(--display);font-style:italic;font-size:17px;color:var
   .graph-scroll{max-height:66vh}
   .graph-select select{width:52vw}
 }
+
+/* The 3D atlas is a full-bleed view; the editorial views remain unchanged. */
+body.space-mode{background:#080f20;color:#e5eefc}
+body.space-mode > header{background:#080f20;border-bottom:1px solid #21324b}
+body.space-mode .bar{min-height:64px}
+body.space-mode > main{width:100%;margin:0;min-height:0}
+body.space-mode > footer{display:none}
+@media(max-width:850px){
+  nav{gap:clamp(7px,2.1vw,18px);max-width:100%;overflow-x:auto}
+  nav a{white-space:nowrap}
+}
+body.space-mode{--atlas-header-height:65px}
+@media(max-width:850px){body.space-mode{--atlas-header-height:102px}}

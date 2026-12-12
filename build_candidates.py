@@ -9,11 +9,28 @@ ROOT=Path(__file__).resolve().parent
 REGISTRY=ROOT/'evidence'/'source-candidates.json'
 PROJECTION=ROOT/'web'/'source-candidates.js'
 DOMAINS=('AI SDLC','AI experiences','AI payments','Tokenised assets','Digital wallets','Quantum for financial services')
-KINDS={'Research','Standard','Benchmark','Guidance','Project'}
+KINDS={'Research','Standard','Benchmark','Guidance','Project','Unclassified'}
 
 def validate(registry):
     assert registry['status']=='pending'
     assert registry['gathering_model']=='gpt-5.6-luna'
+    definitions=registry.get('domainDefinitions',[])
+    assert isinstance(definitions,list) and len(definitions)<=1000
+    known=set(DOMAINS)
+    ids_for_domains=set()
+    for domain in definitions:
+        key=domain.get('id','')
+        assert re.fullmatch(r'custom-[a-z0-9-]{1,65}',key) and key not in ids_for_domains,domain
+        ids_for_domains.add(key)
+        name=domain.get('name','')
+        assert isinstance(name,str) and 3<=len(name)<=70 and name.casefold() not in {x.casefold() for x in known},domain
+        assert domain.get('status')=='candidate' and re.fullmatch(r'#[a-f0-9]{6}',domain.get('color',''),re.I),domain
+        brief=domain.get('brief',{})
+        assert isinstance(brief,dict) and brief.get('name')==name,domain
+        for field in ('purpose','inScope','outOfScope','regionHorizon','sourcePolicy','researchQuestion','successSignal'):
+            assert isinstance(brief.get(field),str) and brief[field].strip(),domain
+        assert isinstance(brief.get('assumptions'),list) and brief['assumptions'],domain
+        known.add(name)
     rows=registry['records']
     assert isinstance(rows,list) and len(rows)<=20000
     urls=set()
@@ -31,7 +48,7 @@ def validate(registry):
         assert re.fullmatch(r'source:[a-f0-9]{16,32}',r['id']) and r['id'] not in ids,r
         ids.add(r['id'])
         assert r['status']=='pending' and r['kind'] in KINDS and r['domains'],r
-        assert len(r['domains'])==len(set(r['domains'])) and set(r['domains'])<=set(DOMAINS),r
+        assert len(r['domains'])==len(set(r['domains'])) and set(r['domains'])<=known,r
     return rows
 
 def build(check=False):

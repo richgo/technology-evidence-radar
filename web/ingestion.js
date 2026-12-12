@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const allowedKinds=new Set(['Research','Standard','Benchmark','Guidance','Project']);
+  const allowedKinds=new Set(['Research','Standard','Benchmark','Guidance','Project','Unclassified']);
   const ID=/^source:[a-f0-9]{16,32}$/;
   const MAX_RECORDS=20000,LOG_LIMIT=40;
   const copy=o=>JSON.parse(JSON.stringify(o));
@@ -62,25 +62,34 @@
     });
   }
 
-  function createRegistry({initial,domains,storage=null,key='evidence-atlas/source-registry-v1',provider=localProvider,
-    clock=()=>new Date().toISOString(),identify=defaultIdentity}){
+  function createRegistry({initial,domains:baseDomains,domainDefinitions:seedDomains=[],storage=null,key='evidence-atlas/source-registry-v1',provider=localProvider,
+    domainProvider=globalThis.ATLAS_DOMAIN_CURATOR?.local,clock=()=>new Date().toISOString(),identify=defaultIdentity}){
     if(!provider||typeof provider.id!=='string'||typeof provider.review!=='function')throw new Error('Invalid ingestion adapter.');
-    const seed=normalizeRegistry(initial,domains);
+    const names=defs=>[...baseDomains,...defs.map(x=>x.name)];
+    let domainDefinitions=copy(seedDomains);
+    const seed=normalizeRegistry(initial,names(domainDefinitions));
     let records=seed,revision=0,runs=[],annotations=[],persisted=false,busy=Promise.resolve(),lastFailure=null;
     if(storage){
       try{
         const saved=JSON.parse(storage.getItem(key)||'null');
         if(saved?.schema===1&&Number.isSafeInteger(saved.revision)&&saved.revision>=0&&Array.isArray(saved.runs)){
-          records=normalizeRegistry(saved.records,domains);
+          const additions=Array.isArray(saved.domainDefinitions)?saved.domainDefinitions:domainDefinitions;
+          const used=new Set(baseDomains.map(d=>d.toLowerCase()));
+          for(const x of additions){
+            if(!x||!/^custom-[a-z0-9-]+$/.test(x.id)||typeof x.name!=='string'||!x.name.trim()||x.status!=='candidate'
+              ||used.has(x.name.toLowerCase()))throw new Error('Saved domain registry is invalid.');
+            used.add(x.name.toLowerCase());
+          }
+          records=normalizeRegistry(saved.records,names(additions));domainDefinitions=additions;
           revision=saved.revision;runs=saved.runs.slice(0,LOG_LIMIT);
         }
         persisted=true;
       }catch{persisted=false;}
     }
-    function read(){return copy({records,domains,revision,runs,persisted,annotations});}
+    function read(){return copy({records,domains:names(domainDefinitions),domainDefinitions,revision,runs,persisted,annotations});}
     function persist(){
       if(!storage){persisted=false;return;}
-      try{storage.setItem(key,JSON.stringify({schema:1,revision,records,runs}));persisted=true;}
+      try{storage.setItem(key,JSON.stringify({schema:1,revision,records,runs,domainDefinitions}));persisted=true;}
       catch{persisted=false;}
     }
     function enqueue(fn){
@@ -88,19 +97,19 @@
       busy=next.catch(()=>{});
       return next;
     }
-    async function ingest(operation,proposed){
+    async function ingest(operation,proposed,nextDomains=domainDefinitions){
       const startedAt=clock(),id='ingest-'+(revision+1)+'-'+Date.now()+'-'+(runs.length+1);
       try{
-        const candidates=normalizeRegistry(proposed,domains);
+        const candidates=normalizeRegistry(proposed,names(nextDomains));
         const reviewed=await provider.review({records:copy(candidates),operation,revision:revision+1,mode:'metadata-only'});
         const nextAnnotations=boundedAnnotations(reviewed,new Set(candidates.map(r=>r.id)));
-        records=candidates;annotations=nextAnnotations;revision++;
+        records=candidates;domainDefinitions=nextDomains;annotations=nextAnnotations;revision++;
         lastFailure=null;
         runs=[{id,operation,status:'succeeded',revision,startedAt,finishedAt:clock(),recordCount:records.length,
           message:'Validated metadata and rebuilt the source projection. Approval status is unchanged.',provider:provider.id},...runs].slice(0,LOG_LIMIT);
         persist();return read();
       }catch(err){
-        lastFailure={operation,proposed:copy(proposed)};
+        lastFailure={operation,proposed:copy(proposed),nextDomains:copy(nextDomains)};
         runs=[{id,operation,status:'failed',revision,startedAt,finishedAt:clock(),recordCount:records.length,
           message:err?.message||'Ingestion failed; the previous graph is unchanged.'},...runs].slice(0,LOG_LIMIT);
         persist();throw new Error(runs[0].message);
@@ -120,8 +129,33 @@
         if(!records.some(r=>r.id===id))throw new Error('That source no longer exists.');
         return ingest('remove',records.filter(r=>r.id!==id));
       });},
-      retry(){return enqueue(()=>lastFailure?ingest(lastFailure.operation,lastFailure.proposed):ingest('rebuild',records));},
-      manifest(metadata){return copy({...metadata,status:'pending',records});},
+      retry(){return enqueue(()=>lastFailure?ingest(lastFailure.operation,lastFailure.proposed,lastFailure.nextDomains):ingest('rebuild',records));},
+      curateDomain(brief){return enqueue(async()=>{
+        const api=globalThis.ATLAS_DOMAIN_CURATOR;
+        if(!api||!domainProvider?.curate)throw new Error('Domain curation provider is unavailable.');
+        const b=api.validateBrief(brief,names(domainDefinitions));
+        const manual=api.normalizeBulk(b);
+        const result=await domainProvider.curate({brief:copy(b),records:copy(records),mode:'candidate-curation'});
+        if(!result||!Array.isArray(result.linkIds)||!Array.isArray(result.candidates)||result.candidates.length>100)
+          throw new Error('The domain curator returned an invalid shortlist.');
+        const next=copy(records),urls=new Map(next.map(r=>[keyFor(r.url),r])),ids=new Map(next.map(r=>[r.id,r])),linked=new Set();
+        const join=r=>{if(!r.domains.includes(b.name))r.domains.push(b.name);linked.add(r.id);};
+        for(const id of new Set(result.linkIds)){
+          if(!ids.has(id))throw new Error('The domain curator referenced an unknown record.');
+          join(ids.get(id));
+        }
+        for(const raw of [...manual,...result.candidates]){
+          const key=keyFor(raw.url);
+          if(urls.has(key)){join(urls.get(key));continue;}
+          const record=normalize({...raw,id:identify(),domains:[b.name]},[b.name]);
+          next.push(record);urls.set(key,record);linked.add(record.id);
+        }
+        const def=api.definition(b,domainDefinitions,clock());
+        const state=await ingest('curate-domain',next,[...domainDefinitions,def]);
+        return {...state,domainName:b.name,linkedCount:linked.size,mode:result.mode||'adapter',
+          message:result.message||'Candidate curation complete. No feeds were approved.'};
+      });},
+      manifest(metadata){return copy({...metadata,status:'pending',records,domainDefinitions});},
     };
   }
   globalThis.ATLAS_INGESTION={createRegistry,localProvider,normalizeRegistry,keyFor,publicUrl};

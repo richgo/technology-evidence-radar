@@ -1,0 +1,46 @@
+/* Atlas • local guided domain brief */
+.di{position:relative;color:#eaf3ff;scroll-margin-top:14px;min-width:0;overflow-wrap:anywhere}
+.di-top,.di-label{display:flex;align-items:center;justify-content:space-between;color:#8cead4;font:600 10px/1.5 var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.di-top span:first-child:before{content:"";display:inline-block;width:7px;height:7px;margin-right:9px;background:var(--green);box-shadow:0 0 12px #8af7d7ab;border-radius:50%}
+.di-track{display:flex;gap:5px;margin:12px 0 22px}
+.di-track i{height:3px;flex:1;border-radius:5px;background:#29415d}
+.di-track .lit{background:#81e8d6;box-shadow:0 0 8px #63e3c53d}
+#aw-body .di h2{font:400 clamp(27px,2.4vw,35px)/1.1 Georgia,serif;letter-spacing:-.035em;outline:none;margin:12px 0 10px}
+#aw-body .di p{font-size:14px;color:#bccce3;line-height:1.55;margin:9px 0 16px}
+.di-context{padding:10px 13px;border-left:2px solid #76aafc;background:#76aafc0d;color:#b7cee9;border-radius:0 9px 9px 0;font-size:13px}
+.di-context summary{cursor:pointer}
+#aw-body .di-context p{margin:8px 0 1px;color:#e1ecff}
+.di-field{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:7px;font:600 13px/1.4 "Segoe UI",Arial,sans-serif;letter-spacing:.004em;margin-top:18px;color:#e0ebfb}
+#aw-body #di-form .di-field :is(input,select,textarea){width:100%;min-width:0;font:400 14px/1.45 "Segoe UI",Arial,sans-serif;background:#071329;border:1px solid #b0ccff42;border-radius:10px;padding:11px 12px;color:#f4f7ff;scroll-margin-top:60px}
+#aw-body #di-form .di-field :is(input,textarea)::placeholder{color:#90a6c1}
+#aw-body #di-form .di-field :is(input,textarea,select):focus{outline:0;border-color:var(--green);box-shadow:0 0 0 3px #8af7d717}
+#aw-body #di-form fieldset{margin-top:20px;padding:3px 13px 14px;background:#13253c77}
+#aw-body #di-form :is([data-di-drop],#di-more){margin-top:11px;border-color:#79d6d140;background:#79d6d10c;color:#a6efdf}
+#aw-body #di-error{color:#ffbeca;background:#55283ba6;padding:11px 13px;margin:13px 0;border:1px solid #ff99b34d;border-radius:9px}
+.di-actions{display:flex;align-items:center;gap:9px;margin-top:21px;padding-top:17px;border-top:1px solid var(--line)}
+#aw-body .di-actions button{min-height:42px}
+#aw-body .di-actions button.primary{flex:1;font-weight:600;background:#8af7d7;color:#092132}
+#aw-body .di-actions button.primary:hover{background:#c4fff1}
+#aw-body #di-form button:disabled{opacity:.6;cursor:progress}
+#di-suggestions:not(:empty){margin:20px 0 12px;padding-top:18px;border-top:1px solid var(--line);color:#b4cbea;font-size:13px}
+#aw-body #di-suggestions p,#aw-body .di-guide{font-size:12px;color:#a9c1dc;margin:6px 0 11px}
+.di-pick{display:flex;align-items:flex-start;gap:12px;cursor:pointer;padding:13px 12px;margin:8px 0;border-radius:12px;border:1px solid var(--line);background:linear-gradient(115deg,#122341,#0d192d)}
+.di-pick:hover{border-color:#87dace80}
+.di-pick:has(:checked){border-color:#85fbdcbb;background:#133436}
+#aw-body .di-pick input[type=checkbox]{width:17px;height:17px;accent-color:#8af7d7;flex:none;margin:2px 0 0}
+.di-pick>span{display:grid;min-width:0;gap:4px;color:#bacbe4}
+.di-pick b{font-size:14px;color:#eef7ff;line-height:1.35}
+.di-pick small{color:#a2bdd9;font-size:11px}
+.di-pick small:first-child{color:#a0f2e1;font-size:12px}
+.di-review{padding:15px 0;border-bottom:1px solid var(--line)}
+.di-review>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.di-review strong{font:600 11px/1.4 var(--mono);letter-spacing:.07em;color:var(--green);text-transform:uppercase}
+#aw-body .di-review button{padding:5px 12px;min-height:32px}
+#aw-body .di-review dl{display:block;margin:0}
+#aw-body .di-review dt{margin:11px 0 3px;color:#a7bcd7;font-size:12px}
+#aw-body .di-review dd{margin:0;color:#edf4ff;font-size:14px;white-space:pre-wrap}
+#aw-body .di-impact{font-size:13px;margin:18px 0 0;padding:13px 15px;color:#c0d9eb;border-left:2px solid #84dfcb;background:#82fdde0a}
+#di-result{background:radial-gradient(ellipse at top left,#153b49,#0b192e);border:1px solid #79d6d14d;border-radius:16px;padding:20px}
+#di-result strong{color:var(--green)}
+@media(max-width:800px){#aw-body #di-form .di-field :is(input,textarea,select){font-size:16px}}
+@media(prefers-reduced-motion:no-preference){#di-form,#di-result{animation:di-enter .19s ease-out both}@keyframes di-enter{from{opacity:.35;transform:translateY(6px)}to{opacity:1;transform:none}}}

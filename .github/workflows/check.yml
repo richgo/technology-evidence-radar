@@ -41,3 +41,5 @@ jobs:
           node tests/radar-browser.cjs
           node --test tests/ingestion.cjs
           node tests/source-editor-browser.cjs
+          node --test tests/domain-curation.cjs
+          node tests/domain-browser.cjs

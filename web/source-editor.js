@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const kinds=['Research','Standard','Benchmark','Guidance','Project'];
+  const kinds=['Research','Standard','Benchmark','Guidance','Project','Unclassified'];
   const verbs={add:'Added source',amend:'Edited source',remove:'Removed source',rebuild:'Rebuilt index'};
   const icons={
     add:'M12 5v14M5 12h14',export:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',

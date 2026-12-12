@@ -30,7 +30,7 @@ function readRoute(){
   const id=location.hash.slice(1);return routes.includes(id)?id:null;
 }
 function navigate(id,{record=true}={}){
-  activePanel=routes.includes(id)?id:null;panelOverride=null;diskPanelHidden=false;manualIds=null;
+  activePanel=routes.includes(id)?id:null;panelOverride=null;diskPanelHidden=false;manualIds=null;domainIntake=false;
   if(record&&location.hash!==(activePanel?'#'+activePanel:'')){
     const here=new URL(location.href);here.hash=activePanel||'';
     window.history.pushState(null,'',here);
@@ -116,6 +116,7 @@ function heading(title, text, other=''){
   return '<div class="hero"><div><div class="tag">Open technology &nbsp;/&nbsp; Demo edition</div><h1>'+title+'</h1><p>'+text+'</p></div>'+other+'</div>';
 }
 let sourceRegistry=null,hddDrafts=null,sourceEditor=null,manualView=null,manualIds=null,savedDraftNotice='';
+let domainIntake=false,intakeView=null;
 function localStore(){
   try{return window.localStorage;}catch{return null;}
 }
@@ -125,14 +126,26 @@ function saveFile(filename,payload){
   setTimeout(()=>URL.revokeObjectURL(href),1000);
 }
 function applyRegistry(state){
-  window.ATLAS_SOURCE_MAP.setRecords(state.records);
+  window.ATLAS_SOURCE_MAP.setRegistry(state);
   if(spaceMode==='sources'){mountSpace();graphInstance?.setRadar?.(activePanel==='radar'?diskConfig():null);}
   if(activePanel!=='process')render();
   return state;
 }
 function sourceManager(){
+  const defs=sourceRegistry.read().domainDefinitions||[];
   return '<div class="hero"><div><div class="tag">Ingestion · source candidates</div><h1>Source registry</h1><p>Amend this local registry to re-run metadata ingestion. Edits never approve a source or alter the curated edition.</p></div></div>'+
+    '<div class="actions">'+button('domain-new','+ New domain')+'</div>'+
+    (defs.length?'<div class="cards">'+defs.map(d=>'<article class="panel card"><h3>'+html(d.name)+'</h3><p>Domain brief · candidate sources</p>'+button('domain-brief','View brief',d.id)+'</article>').join('')+'</div>':'')+
     '<section id="source-editor"></section><div class="aw-detail"><p class="note">Export the registry to propose a Git review. The offline workspace does not crawl these URLs. Approved-feed citation checks remain a separate pipeline.</p></div>';
+}
+function mountDomainInterview(){
+  const host=$('#domain-interview');
+  if(!host||!window.ATLAS_DOMAIN_INTERVIEW)return;
+  intakeView=window.ATLAS_DOMAIN_INTERVIEW.mount(host,{
+    existingDomains:sourceRegistry.read().domains,
+    suggestSources:brief=>window.ATLAS_DOMAIN_CURATOR.suggestions(brief,sourceRegistry.read().records),
+    onApprove:async brief=>applyRegistry(await sourceRegistry.curateDomain(brief)),
+  });
 }
 function mountSourceManager(){
   const host=$('#source-editor');
@@ -173,7 +186,8 @@ function mountManual(){
   const host=$('#manual-hdd-host');
   if(!host||!window.ATLAS_MANUAL_HDD)return;
   manualView=window.ATLAS_MANUAL_HDD.mount(host,{
-    evidence:linkedEvidence(),assumptions:db.assumptions||[],preselectedIds:manualIds||[],
+    evidence:linkedEvidence(),assumptions:[...(db.assumptions||[]),...(sourceRegistry.read().domainDefinitions||[]).flatMap(d=>
+      (d.brief?.assumptions||[]).map((a,i)=>({...a,id:d.id+'-assumption-'+(i+1),title:d.name+' · '+a.statement})))],preselectedIds:manualIds||[],
     onSaved(d){
       const result=hddDrafts.save(d,linkedEvidence(),sourceRegistry.read().revision);
       savedDraftNotice=result.persisted?'Saved as an untested local draft.':'Saved for this session; download to keep it.';
@@ -187,9 +201,13 @@ function render(){
   if(!workspace)return;
   const screen=page();
   if(sourceEditor){sourceEditor.destroy?.();sourceEditor=null;}
+  if(intakeView){if(typeof intakeView==='function')intakeView();else intakeView.destroy?.();intakeView=null;}
   if(manualView){if(typeof manualView==='function')manualView();else manualView.destroy?.();manualView=null;}
   let content='';
-  if(screen==='process')content=sourceManager();
+  if(screen==='process'&&panelOverride)content=panelOverride;
+  else if(screen==='process')content=domainIntake
+    ?'<div class="aw-detail">'+button('domain-back','← Source registry')+'<section id="domain-interview"></section></div>'
+    :sourceManager();
   else if(screen==='lab'&&manualIds)content='<div class="aw-detail">'+button('draft-back','← Experiment register')+'<section id="manual-hdd-host"></section><div id="manual-saved-list"></div></div>';
   else if(panelOverride)content=panelOverride;
   else if(screen==='radar')content=diskPanel();
@@ -201,7 +219,7 @@ function render(){
   else if(screen==='process')content=processView();
   workspace.setPanel(activePanel==='radar'&&diskPanelHidden?null:activePanel,content);
   graphInstance?.setRadar?.(activePanel==='radar'?diskConfig():null);
-  if(screen==='process')mountSourceManager();
+  if(screen==='process'){if(domainIntake)mountDomainInterview();else mountSourceManager();}
   if(screen==='lab'&&manualIds)mountManual();
 }
 function radarPage(){
@@ -535,6 +553,18 @@ document.addEventListener('click',e=>{
   if(act==='hdd-open'){startManual();return;}
   if(act==='hdd-from'){startManual([id]);return;}
   if(act==='draft-back'){navigate('lab');return;}
+  if(act==='domain-new'){domainIntake=true;panelOverride=null;render();return;}
+  if(act==='domain-brief'){
+    const d=sourceRegistry.read().domainDefinitions.find(x=>x.id===id);if(!d)return;
+    const b=d.brief;
+    open('Candidate domain brief',d.name,'<dl class="graph-metrics">'+[
+      ['Decision',b.purpose],['In scope',b.inScope],['Out of scope',b.outOfScope],
+      ['Region and horizon',b.regionHorizon],['Source policy',b.sourcePolicy],['Candidate publishers',b.publishers.join(', ')||'None specified'],
+      ['Research question',b.researchQuestion],['Measurable signal (not a hypothesis result)',b.successSignal],
+      ...b.assumptions.map((a,i)=>['Unvalidated assumption '+(i+1),a.statement+' Disconfirm if: '+a.disconfirm]),
+    ].map(([k,v])=>'<dt>'+html(k)+'</dt><dd>'+html(v)+'</dd>').join('')+'</dl>'+button('source-domain','Browse linked sources',d.name));return;
+  }
+  if(act==='domain-back'){domainIntake=false;render();return;}
   if(act==='draft-export'){const d=hddDrafts.all().find(x=>x.id===id);if(d)saveFile(d.id+'.json',d);return;}
   if(act==='graph-open')focusGraph('technology:'+id);
   if(act==='space-open'&&i){
@@ -604,9 +634,10 @@ async function init(){
     workspace=window.ATLAS_WORKSPACE.mount($('#main'),{onNavigate:navigate,onClose:()=>navigate(null),onAsk:()=>ask()});
     sourceRegistry=window.ATLAS_INGESTION.createRegistry({
       initial:window.ATLAS_SOURCE_MAP.registry.records,
-      domains:sourceDomains().map(d=>d.name),storage:localStore(),
+      domains:window.ATLAS_SOURCE_MAP.baseDomains.map(d=>d.name),
+      domainDefinitions:window.ATLAS_SOURCE_MAP.registry.domainDefinitions||[],storage:localStore(),
     });
-    window.ATLAS_SOURCE_MAP.setRecords(sourceRegistry.read().records);
+    window.ATLAS_SOURCE_MAP.setRegistry(sourceRegistry.read());
     hddDrafts=window.ATLAS_HDD_DRAFTS.create(localStore());
     activePanel=readRoute();mountSpace();render();
   }catch(error){console.error(error);$('#main').innerHTML='<p class="loading">The evidence index could not be opened. Rebuild the snapshot and refresh.</p>'}

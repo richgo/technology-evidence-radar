@@ -67,6 +67,29 @@ for a Git PR and regenerate the checked-in projection with
 `python3 build_candidates.py`. CI checks the projection; the reviewed approved
 feed/citation pipeline remains separate.
 
+### Start a new domain
+
+From **Sources → New domain**, work through the questions about the decision,
+boundaries, region and horizon, eligible sources, assumptions and an
+observable research signal. Vague or overlapping scopes prompt a follow-up.
+Choose from real sources already in the registry, add structured nominations,
+or paste one HTTPS URL per line. Optionally use tab-separated rows in this
+order: title, URL, publisher, kind, description. URL-only records remain
+**Unclassified** until reviewed. Existing URLs are linked without duplicating
+their identity.
+
+Review the whole brief before **Approve brief & curate**. Approval starts one
+candidate ingestion transaction, not feed approval. The local preview scopes
+and indexes nominated and existing matched records but does not search the
+open web. The saved brief keeps assumptions distinct from the research
+question; the Lab still requires a strict HDD record before saving an
+untested hypothesis. Export the registry to retain domain briefs in Git.
+
+For enterprise hosting, the separate `curate({brief, records, mode})`
+provider can be pointed at authorised primary catalog connectors.
+`adapters/domain-catalog.mjs` shows this interface with limits and an exact
+origin allowlist. The app does not ship a live catalog connection.
+
 ### Provider boundary
 
 Ingestion calls a narrow `review({records, operation, revision, mode})`

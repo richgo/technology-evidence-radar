@@ -9,18 +9,19 @@
   ];
   const TAU=2*Math.PI;
   function layout(nodes,clusters,{domain='',ring='',placements={}}={}){
-    const sectors=clusters.filter(c=>nodes.some(n=>n.cluster===c.id));
+    const sectors=clusters.filter(c=>nodes.some(n=>n.cluster===c.id||n.clusters?.includes(c.id)));
     const map=new Map(sectors.map((c,i)=>[c.id,{...c,i,angle:-Math.PI/2+i*TAU/sectors.length}]));
     const bins=new Map(),positions=[];
     for(const n of nodes){
-      if(!map.has(n.cluster)||domain&&n.cluster!==domain)continue;
+      const cluster=domain&&n.clusters?.includes(domain)?domain:n.cluster;
+      if(!map.has(cluster)||domain&&cluster!==domain)continue;
       // Pending sources always sit outside all assessed rings, even if bad input
       // incorrectly proposes a recommendation for their identifier.
       const stage=n.type==='technology'&&n.status!=='pending'&&rings.slice(0,4).some(r=>r.id===placements[n.id])
         ?placements[n.id]:'Not assessed';
       if(ring&&stage!==ring)continue;
-      const k=n.cluster+'|'+stage;
-      if(!bins.has(k))bins.set(k,{stage,sector:map.get(n.cluster),items:[]});
+      const k=cluster+'|'+stage;
+      if(!bins.has(k))bins.set(k,{stage,sector:map.get(cluster),items:[]});
       bins.get(k).items.push(n);
     }
     for(const {stage,sector,items} of bins.values()){

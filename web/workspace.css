@@ -196,3 +196,18 @@ body.space-mode:has(.aw-shell){--atlas-header-height:0px}
 #aw-body .aw-hdd :is(input:not([type=checkbox]),select){width:100%;min-height:39px;background:#09162a;color:#f2f7ff}
 #aw-body .pending-badge{font-weight:500;border-color:#95bfe140}
 #aw-body #hdd-form>.primary{width:100%}
+#aw-body .rad-filters{display:grid;grid-template-columns:1fr 1fr;gap:5px 11px}
+#aw-body .rad-filters .field{min-width:0;margin-bottom:0}
+#aw-body .rad-filters select{display:block;width:100%;min-width:0}
+#aw-body .rad-key{display:flex;flex-wrap:wrap;gap:7px 13px;margin:15px 0;color:#c7d7eb;font-size:12px}
+#aw-body .rad-key i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ring);margin-right:5px}
+#aw-body .rad-item{width:100%;margin-bottom:6px;display:flex;justify-content:space-between;text-align:left;gap:10px}
+#aw-body .rad-item svg{width:16px;flex:0 0 16px}
+#aw-body .rad-item strong,#aw-body .rad-item small{display:block}
+#aw-body .rad-item small{color:var(--ring)}
+#aw-body .rad-item[aria-pressed=true]{border-color:#8ce9d6}
+.as-scene.as-radar canvas,.as-scene.as-radar canvas:active{cursor:crosshair}
+@media(max-width:800px){
+  .aw-shell[data-aw-panel=radar] #aw-panel{height:clamp(200px,35dvh,290px)}
+  .aw-shell[data-aw-panel=radar] #aw-body .hero{margin-top:0}
+}

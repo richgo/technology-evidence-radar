@@ -17,6 +17,8 @@ async function run() {
       await p.goto(index+'#radar');
       await p.locator('#as-dataset').selectOption('curated');
       await p.getByRole('heading',{name:'Technology radar'}).waitFor();
+      await p.locator('.rad-list').getByRole('button',{name:/SQLite covering indexes/}).click();
+      if(width<=800)await p.locator('[data-aw-nav=radar]').click();
       await p.getByRole('button',{name:'Explore graph',exact:true}).click();
       await p.getByRole('heading',{name:'Evidence graph',exact:true}).waitFor();
       const panel=p.locator('#graph-inspector');

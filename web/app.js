@@ -30,7 +30,7 @@ function readRoute(){
   const id=location.hash.slice(1);return routes.includes(id)?id:null;
 }
 function navigate(id,{record=true}={}){
-  activePanel=routes.includes(id)?id:null;panelOverride=null;
+  activePanel=routes.includes(id)?id:null;panelOverride=null;diskPanelHidden=false;
   if(record&&location.hash!==(activePanel?'#'+activePanel:'')){
     const here=new URL(location.href);here.hash=activePanel||'';
     window.history.pushState(null,'',here);
@@ -49,15 +49,60 @@ function mountSpace(selectedId=null){
   }
   const dataset=spaceMode==='sources'?window.ATLAS_SOURCE_MAP.graph():
     spaceMode==='curated'?window.ATLAS_SPACE_DATA.curated(db,edition.as_of):window.ATLAS_SPACE_DATA.demo();
+  spaceDataset=dataset;
   graphInstance=window.ATLAS_SPACE.mount(mount,dataset,{
     mode:spaceMode,selectedId,
-    onModeChange(mode){if(mode===spaceMode||!['sources','synthetic','curated'].includes(mode))return;spaceMode=mode;panelOverride=null;mountSpace();render();}
+    onNodeSelect(id){
+      if(activePanel!=='radar')return;
+      diskSelected=id;
+      if(matchMedia('(max-width:800px)').matches)diskPanelHidden=true;
+      render();
+    },
+    onModeChange(mode){if(mode===spaceMode||!['sources','synthetic','curated'].includes(mode))return;spaceMode=mode;panelOverride=null;diskDomain='';diskRing='';diskSelected=null;mountSpace();render();}
   });
 }
 function locateNode(id){
   if(typeof graphInstance?.focus==='function')graphInstance.focus(id);
   else mountSpace(id);
 }
+let diskDomain='',diskRing='',diskSelected=null,diskPanelHidden=false,spaceDataset=null;
+function diskConfig(){
+  const placements=Object.create(null);
+  if(spaceMode==='curated'){
+    const applicable=db.decisions.filter(d=>d.date<=edition.as_of).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+    for(const d of applicable)placements['technology:'+d.entry]=d.ring;
+  }
+  return {domain:diskDomain,ring:diskRing,placements};
+}
+function diskPanel(){
+  const config=diskConfig(),data=spaceDataset;
+  const list=data.nodes.filter(n=>spaceMode==='sources'?n.type==='source':n.type==='technology');
+  const visible=window.ATLAS_RADAR.layout(list,data.clusters,config);
+  const byId=new Map(list.map(n=>[n.id,n]));
+  const stages=window.ATLAS_RADAR.rings;
+  const lookup=new Map(stages.map(x=>[x.id,x]));
+  const item=byId.get(diskSelected);
+  const original=spaceMode==='curated'&&item?entry(item.id.slice('technology:'.length)):null;
+  const introduction=spaceMode==='sources'
+    ?'These source nodes have not been assessed. They sit on a separate outer track, not on a recommendation ring.'
+    :spaceMode==='curated'?'Illustrative placements only. Change the edition to see how the same technology moved.'
+    :'Synthetic technologies remain on the unassessed track. This mode does not issue recommendations.';
+  const select=(id,aria,prompt,options,value)=>'<label class="field">'+html(aria)+'<select id="'+id+'"><option value="">'+prompt+'</option>'+
+    options.map(x=>'<option value="'+html(x[0])+'" '+(x[0]===value?'selected':'')+'>'+html(x[1])+'</option>').join('')+'</select></label>';
+  return '<div class="hero"><div><div class="tag">Graph projection · top-down</div><h1>On the radar</h1><p>'+html(introduction)+'</p></div></div>'+
+    '<div class="rad-filters">'+select('disk-domain','Domain sector','All domains',visible.sectors.map(x=>[x.id,x.name]),diskDomain)+
+    select('disk-ring','Recommendation ring','All rings',stages.map(r=>[r.id,r.id]),diskRing)+
+    (spaceMode==='curated'?'<label class="field">Radar edition<select id="edition">'+editions()+'</select></label>':'')+'</div>'+
+    '<div class="rad-key" aria-label="Radar rings">'+stages.map(r=>'<span><i style="--ring:'+r.color+'"></i>'+html(r.id)+'</span>').join('')+'</div>'+
+    '<div class="actions">'+button('disk-clear','Clear filters')+button('disk-full','Expand disk')+'</div>'+
+    (original?'<section class="panel detail">'+detail(original)+'</section>':'')+
+    '<div class="heading"><h2>On disk <small>'+visible.positions.length+'</small></h2></div>'+
+    (visible.positions.length?'<div class="rad-list">'+visible.positions.map(p=>{
+      const n=byId.get(p.id);
+      return '<button class="rad-item" data-act="disk-node" data-id="'+html(n.id)+'" aria-pressed="'+(diskSelected===n.id)+'"><span><small style="--ring:'+lookup.get(p.stage).color+'">'+html(p.stage)+'</small><strong>'+html(n.label)+'</strong></span>'+icon('right')+'</button>';
+    }).join('')+'</div>':'<p class="note">Nothing is plotted under these filters.</p>');
+}
+
 const editions = () => db.editions.map(e=>'<option value="'+html(e.id)+'" '+(e.id===edition.id?'selected':'')+'>'+html(e.label)+' · '+date(e.as_of)+'</option>').join('');
 const timeline = item => db.decisions.filter(d=>d.entry===item.id && d.date<=edition.as_of).sort((a,b)=>b.date.localeCompare(a.date));
 const latest = item => timeline(item)[0];
@@ -75,14 +120,15 @@ function render(){
   const screen=page();
   let content='';
   if(panelOverride)content=panelOverride;
+  else if(screen==='radar')content=diskPanel();
   else if(screen==='ask')content=inSourceMode()?sourceAsk():askContent();
   else if(screen!=='space' && inSourceMode())content=sourcePanel(screen);
   else if(screen==='graph')content=graphPage();
   else if(screen==='research')content=research();
   else if(screen==='lab')content=lab();
   else if(screen==='process')content=processView();
-  else if(screen==='radar')content=radarPage();
-  workspace.setPanel(activePanel,content);
+  workspace.setPanel(activePanel==='radar'&&diskPanelHidden?null:activePanel,content);
+  graphInstance?.setRadar?.(activePanel==='radar'?diskConfig():null);
 }
 function radarPage(){
   const items=visible();
@@ -468,6 +514,9 @@ document.addEventListener('click',e=>{
     if(act==='select'&&matchMedia('(max-width:850px)').matches)$('#detail').scrollIntoView({block:'start'});
     if(!e.detail) [...document.querySelectorAll('[data-act]')].find(x=>x.dataset.act===act&&x.dataset.id===id)?.focus({preventScroll:true});
   }
+  if(act==='disk-node'){diskSelected=id;locateNode(id);return;}
+  if(act==='disk-clear'){diskDomain='';diskRing='';render();return;}
+  if(act==='disk-full'){diskPanelHidden=true;render();return;}
   if(act==='panel-back'){panelOverride=null;render();workspace.panelBody.focus();return;}
   if(act==='source-focus'){locateNode(id);if(matchMedia('(max-width:800px)').matches)navigate(null);return;}
   if(act==='source-domain'){sourceDomain=id;sourceQuery='';navigate('research');return;}
@@ -497,6 +546,10 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.target.matches('g.blip, g.graph-node')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
 document.addEventListener('change',e=>{
   const id=e.target.id;
+  if(id==='disk-domain'||id==='disk-ring'){
+    if(id==='disk-domain')diskDomain=e.target.value;else diskRing=e.target.value;
+    render();$('#'+id)?.focus({preventScroll:true});return;
+  }
   if(id==='source-domain'){sourceDomain=e.target.value;$('#source-results').innerHTML=sourceGrid(sourceQuery);return;}
   if(id==='graph-jump'){if(e.target.value)focusGraph(e.target.value,{inspect:true});return;}
   if(id==='edition'){

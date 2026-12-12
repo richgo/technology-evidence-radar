@@ -66,7 +66,9 @@ async function run(){
         assert.match(await source.getAttribute('href'),/^https:\/\/sqlite\.org\/queryplanner/);
         await page.locator('[data-aw-nav="radar"]').click();
         await page.getByRole('heading',{name:'Technology radar',exact:true}).waitFor();
-        await page.getByRole('button',{name:'Explore in 3D',exact:true}).click();
+        await page.locator('.rad-list').getByRole('button',{name:/SQLite covering indexes/}).click();
+      if(width<=800)await page.locator('[data-aw-nav=radar]').click();
+      await page.getByRole('button',{name:'Explore in 3D',exact:true}).click();
         await page.locator('#as-inspector').getByRole('heading',{name:'SQLite covering indexes',exact:true}).waitFor();
       }
       assert.deepEqual(pageErrors,[]);

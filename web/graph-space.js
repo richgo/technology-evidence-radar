@@ -65,6 +65,7 @@
         labels=true,spin=false,frame=0,previousTime=0,tween=null,live=true,shown=nodes,links=edges,bounds=[],suggestions=[],past=[];
     const size=nodes.reduce((r,n)=>Math.max(r,Math.hypot(n.x,n.y,n.z)),1);
     const focal=size*3.5;
+    let radar=null;
     // Reuse a page of RGB sprites rather than creating a gradient for each particle per frame.
     function dot(group,large){
       if(group.sprite.has(large))return group.sprite.get(large);
@@ -81,6 +82,7 @@
     }
     for(const g of groups.values()){g.small=dot(g,false);g.large=dot(g,true)}
     function count(){
+      if(radar){$('#as-count').textContent=fmt(radar.out.positions.length)+' nodes on disk';return;}
       $('#as-count').innerHTML='<span><strong>'+fmt(shown.length)+'</strong> nodes</span><i></i><span><strong>'+fmt(links.length)+'</strong> edges</span><i></i><span><strong>'+new Set(shown.map(n=>n.g.id)).size+'</strong> clusters</span>';
     }
     function request(){if(live&&!frame)frame=requestAnimationFrame(draw)}
@@ -214,8 +216,105 @@
         if(bounds.length>28)break;
       }
     }
+    function radarFrame(){
+      const sidePanel=document.querySelector('#aw-panel:not([hidden])');
+      const small=matchMedia('(max-width:800px)').matches;
+      const canvasRect=canvas.getBoundingClientRect();
+      const top=Math.max(74,$('.as-top').getBoundingClientRect().bottom-canvasRect.top+10);
+      const bottom=small&&sidePanel
+        ?Math.min(h-10,sidePanel.getBoundingClientRect().top-canvasRect.top-12)
+        :h-(small?84:72);
+      const extra=small?0:(!inspector.hidden&&w>710?Math.min(340,w*.32):0);
+      cx=(w-extra)/2;cy=(top+Math.max(top+120,bottom))/2;
+      const rad=Math.max(51,Math.min((w-extra-30)/2,(bottom-top-18)/2));
+      const palette=window.ATLAS_RADAR.rings;
+      const rings=c=>{ctx.beginPath();ctx.arc(cx,cy,c,0,tau);};
+      ctx.clearRect(0,0,w,h);
+      const glow=ctx.createRadialGradient(cx,cy,0,cx,cy,rad*1.13);
+      glow.addColorStop(0,'#274c6566');glow.addColorStop(1,'#0a142400');
+      ctx.fillStyle=glow;ctx.fillRect(cx-rad*1.13,cy-rad*1.13,rad*2.26,rad*2.26);
+      for(let j=palette.length-1;j>=0;j--){
+        const s=palette[j]; rings(rad*s.end);
+        ctx.fillStyle=s.color+(j===4?'15':'17');ctx.fill();
+        ctx.strokeStyle=s.color+(j===4?'b0':'80');ctx.lineWidth=j===4?1.3:.9;
+        if(j===4)ctx.setLineDash([4,4]);
+        ctx.stroke();ctx.setLineDash([]);
+      }
+      ctx.lineWidth=1;
+      const sectors=radar.out.sectors;
+      for(const s of sectors){
+        const a=s.angle+Math.PI/sectors.length;
+        ctx.strokeStyle='#9ab1d249';ctx.beginPath();ctx.moveTo(cx,cy);
+        ctx.lineTo(cx+Math.cos(a)*rad,cy+Math.sin(a)*rad);ctx.stroke();
+      }
+      for(let i=0;i<96;i++){
+        const a=i*tau/96, len=i%4===0?7:3;
+        ctx.strokeStyle=i%4===0?'#b4cbef70':'#b4cbef40';
+        ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*(rad+3),cy+Math.sin(a)*(rad+3));
+        ctx.lineTo(cx+Math.cos(a)*(rad+3+len),cy+Math.sin(a)*(rad+3+len)); ctx.stroke();
+      }
+      ctx.font='600 '+(small?9:11)+'px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      for(let i=0;i<palette.length;i++){
+        const s=palette[i], low=i?palette[i-1].end:0;
+        const r=rad*(low+s.end)/2;
+        ctx.fillStyle=s.color;
+        const label=s.id.toUpperCase();
+        ctx.strokeStyle='#071225';ctx.lineWidth=4;ctx.lineJoin='round';
+        const angle=sectors.length?sectors[0].angle-Math.PI/sectors.length:-Math.PI/2;
+        const lx=cx+r*Math.cos(angle),ly=cy+r*Math.sin(angle);
+        ctx.strokeText(label,lx,ly);
+        ctx.fillText(label,lx,ly);
+      }
+      const coords=radar.out.positions;
+      const useLabels=labels&&!small&&coords.length<=18;
+      bounds=[];
+      for(const a of coords){
+        const n=byId.get(a.id);
+        n.sx=cx+a.x*rad;n.sy=cy+a.y*rad;n.visible=true;n.scale=1;n.depth=0;
+        n.hit=coords.length>45?4.2:6;
+      }
+      const ids=new Set(coords.map(x=>x.id));
+      if(selected&&ids.has(selected.id)){
+        lines(selected.neighbors.filter(x=>ids.has(x.node.id)).map(x=>x.edge),selected.g.color,.58,1.1);
+      }
+      for(const a of coords){
+        const n=byId.get(a.id),r=n.hit;
+        ctx.drawImage(n.g.small,n.sx-r*1.8,n.sy-r*1.8,r*3.6,r*3.6);
+        if(n===selected||n===hover){
+          ctx.strokeStyle='#e5f4ff';ctx.lineWidth=1.2;
+          ctx.beginPath();ctx.arc(n.sx,n.sy,r+4,0,tau);ctx.stroke();
+        }
+        if(useLabels)nameTag(n,n.label,0,22,n===selected);
+      }
+      if(!coords.length){
+        ctx.font='500 13px Arial';ctx.fillStyle='#d4def2';
+        ctx.fillText('No nodes match these filters',cx,cy+rad*.30);
+      }
+    }
+    function setRadar(config){
+      const active=!!config;
+      if(!active&&!radar)return;
+      if(active){
+        const eligible=nodes.filter(n=>sources?n.type==='source':n.type==='technology');
+        radar={config,out:window.ATLAS_RADAR.layout(eligible,graph.clusters,config)};
+        if(spin)setSpin(false);
+      }else radar=null;
+      for(const sel of ['[data-as="spin"]','[data-as="plus"]','[data-as="minus"]'])$(sel).disabled=active;
+      scene.classList.toggle('as-radar',active);
+      canvas.dataset.projection=active?'radar':'spatial';
+      canvas.dataset.visibleNodes=active?String(radar.out.positions.length):'';
+      $('.as-title h1').textContent=active?'Technology radar':'Knowledge graph';
+      $('.as-eyebrow').lastChild.textContent=(sources?'Source candidates':synthetic?'Synthetic dataset':'Curated snapshot')+(active?' · Radar':' · 3D');
+      $('.as-zoom').textContent=active?'DISK':'100%';
+      $('.as-desktop').textContent=active?'Click a node to inspect · Use panel filters':'Drag to orbit  /  Scroll to zoom  /  Click to inspect';
+      $('.as-phone').textContent=active?'Tap a node to inspect':'Drag to orbit · Pinch to zoom · Tap a node';
+      canvas.setAttribute('aria-label',active?'Technology radar. Use the Radar panel’s node list for keyboard selection.':'Interactive 3D graph. Use arrow keys to orbit, plus and minus to zoom, or search for a node.');
+      hover=null;bounds=[];tip.hidden=true;count();request();
+    }
     function draw(now){
       frame=0;if(!live||!w||!h)return;
+      if(radar){radarFrame();return;}
       cameraFrame(now);sky();
       if(isolated)lines(links,'#8dbde6',.58,1.3);
       else {
@@ -237,7 +336,7 @@
       go({tx:n.x,ty:n.y,tz:n.z,dx:0,dy:0,zoom:clamp(zoom,.4,24)});
     }
     function focus(){
-      if(!selected)return;
+      if(!selected||radar){request();return;}
       const r=selected===selected.g.hub?205:122;
       center(selected,synthetic?clamp(size/r,2.5,8):2.1);
     }
@@ -246,7 +345,7 @@
     }
     function reset(){
       selected=null;past=[];inspector.hidden=help.hidden=results.hidden=true;
-      search.value='';showSet();setSpin(false);go(home);
+      search.value='';if(!radar){showSet();setSpin(false);go(home);}else request();
     }
     function row(n,verb){
       return '<button data-node="'+n.i+'"><i class="as-dot" style="--c:'+n.g.color+'"></i><span class="as-result-copy"><small>'+esc(verb)+'</small>'+esc(n.label)+'</span>'+svg('arrow')+'</button>';
@@ -260,7 +359,7 @@
       inspector.innerHTML=tool('close','close','Close inspector','class="as-close"')+
         '<div class="as-section"><i class="as-dot" style="--c:'+n.g.color+'"></i>'+esc(n.type)+' · '+(sources?'Approval pending':n.synthetic?'Synthetic':'Curated demo')+'</div>'+
         '<h2>'+esc(n.label)+'</h2>'+(sources&&n.type!=='domain'?'<p class="as-meta">'+esc([n.publisher,n.kind,n.g.name].filter(Boolean).join(' · '))+'</p>':'')+'<p>'+esc(n.description)+'</p>'+url+
-        '<div class="as-actions"><button data-as="focus">'+svg('focus')+'Focus</button><button data-as="isolate">'+(isolated?'Show all':'Isolate')+'</button>'+
+        '<div class="as-actions">'+(radar?'':('<button data-as="focus">'+svg('focus')+'Focus</button><button data-as="isolate">'+(isolated?'Show all':'Isolate')+'</button>'))+
         (past.length?tool('back','back','Back to previous node'):'')+'</div>'+
         '<div class="as-neighbors"><div class="as-section">'+fmt(n.neighbors.length)+' connections</div>'+
         n.neighbors.map(v=>row(v.node,(v.out?'→ ':'← ')+v.edge.label+' · '+v.node.type)).join('')+'</div>';
@@ -274,12 +373,13 @@
       results.innerHTML=suggestions.map(n=>row(n,n.type+' · '+n.g.name)).join('')||'<p>No matching nodes</p>';results.hidden=false;
     }
     function zoom(dir){
+      if(radar)return;
       tween=null;camera.zoom=clamp(camera.zoom*dir,.4,24);request();
     }
     function pick(x,y){
       for(const b of bounds)if(x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)return b.n;
       let hit=null,best=Infinity;
-      for(const n of shown){
+      for(const n of radar?radar.out.positions.map(v=>byId.get(v.id)):shown){
         if(!n.hit)continue;
         const d=Math.hypot(n.sx-x,n.sy-y);
         if(d>n.hit+7)continue;
@@ -294,7 +394,7 @@
       labels:()=>{labels=!labels;$('[data-as="labels"]').setAttribute('aria-pressed',String(labels));request()},
       help:()=>{help.hidden=!help.hidden;if(!help.hidden)inspector.hidden=true;else inspector.hidden=!selected;request()},
       isolate:()=>{
-        if(!selected)return;
+        if(!selected||radar)return;
         if(isolated){showSet();inspect(selected,false);go(home)}
         else{showSet(new Set([selected,...selected.neighbors.map(v=>v.node)]));inspect(selected,false)}
       }
@@ -326,7 +426,7 @@
       if(e.key==='Home'){reset();e.preventDefault();return}
       if(e.key==='+'||e.key==='='){zoom(1.25);return}
       if(e.key==='-'){zoom(.8);return}
-      if(e.target===canvas&&e.key.startsWith('Arrow')){
+      if(!radar&&e.target===canvas&&e.key.startsWith('Arrow')){
         e.preventDefault();tween=null;setSpin(false);
         camera.yaw+=e.key==='ArrowLeft'?-.11:e.key==='ArrowRight'?.11:0;
         camera.pitch=clamp(camera.pitch+(e.key==='ArrowDown'?.1:e.key==='ArrowUp'?-.1:0),-1.54,1.54);
@@ -358,6 +458,7 @@
       const dx=x-p.x,dy=y-p.y;
       if(!moved&&Math.hypot(dx,dy)<3)return;
       moved=true;
+      if(radar)return;
       const before=pointers.size===2?pinch():0;
       pointers.set(e.pointerId,{x,y});
       if(before){zoom(pinch()/before);return}
@@ -376,6 +477,7 @@
     if(options.selectedId&&byId.has(options.selectedId))inspect(byId.get(options.selectedId));
     const destroy=()=>{live=false;abort.abort();resizeObserver.disconnect();cancelAnimationFrame(frame);scene.remove()};
     destroy.focus=id=>{if(!live||!byId.has(id))return false;inspect(byId.get(id));return true};
+    destroy.setRadar=setRadar;
     return destroy;
   }
   window.ATLAS_SPACE={mount};

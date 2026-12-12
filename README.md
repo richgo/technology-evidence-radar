@@ -23,6 +23,14 @@ Sources or Ask from the tool rail. Drag to orbit, zoom or select a node to
 inspect its edges. The Evidence panel can locate a result in the same graph
 without resetting the camera or replacing the page.
 
+Open **Radar** to reuse the same graph canvas as a top-down disc. Filter by
+domain sector or recommendation ring; click plotted nodes or their accessible
+list entries to inspect them. Pending documents occupy a separate **Not
+assessed** track and never inherit an adoption recommendation. In Curated demo
+mode, changing editions repositions technology nodes according to the dated
+decision records. **Expand disk** hides the filters without leaving Radar.
+Select **Atlas** to return to the spatial view.
+
 ### Data modes
 
 - **Source candidates** is the default. There are 81 unique real, public

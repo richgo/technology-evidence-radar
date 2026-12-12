@@ -1,0 +1,13 @@
+.manual-hdd{display:grid;gap:14px}
+.manual-hdd fieldset{min-width:0}
+.manual-hdd p{margin:0}
+.manual-hdd .manual-hdd-list{display:grid;max-height:16rem;overflow:auto;overscroll-behavior:contain}
+.manual-hdd .manual-hdd-label{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.manual-hdd .manual-hdd-label small{color:var(--muted,#a9b7d1)}
+.manual-hdd .manual-hdd-count{color:#96ceff}
+.manual-hdd .manual-hdd-error{color:#ffb5ad}
+.manual-hdd .manual-hdd-status{color:#99f2d5}
+.manual-hdd p:empty,.manual-hdd-output:empty,.manual-hdd [hidden]{display:none!important}
+.manual-hdd-output{display:grid;gap:8px;margin-top:8px}
+.manual-hdd-output pre{overflow:auto;max-height:18rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.manual-hdd-output .btn{justify-self:start}

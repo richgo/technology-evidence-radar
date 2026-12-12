@@ -1,10 +1,9 @@
 """Compile the pending-only candidate registry for the browser; never ingest URLs."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 ROOT=Path(__file__).resolve().parent
 REGISTRY=ROOT/'evidence'/'source-candidates.json'
@@ -16,19 +15,23 @@ def validate(registry):
     assert registry['status']=='pending'
     assert registry['gathering_model']=='gpt-5.6-luna'
     rows=registry['records']
-    assert len(rows)>0
+    assert isinstance(rows,list) and len(rows)<=20000
     urls=set()
+    ids=set()
     for r in rows:
         for name in ('title','publisher','description'): assert isinstance(r[name],str) and r[name].strip(),r
         url=urlsplit(r['url'])
         assert url.scheme=='https' and url.hostname and not url.username and not url.password,r
         assert re.fullmatch(r'[a-z0-9.-]+',url.hostname),r
-        assert r['url'] not in urls,r
-        urls.add(r['url'])
-        assert r['id']=='source:'+hashlib.sha256(r['url'].encode()).hexdigest()[:16],r
+        assert not url.port and '.' in url.hostname and re.search(r'\.[a-z]{2,}$',url.hostname),r
+        assert not re.search(r'\.(localhost|local|internal|invalid|test|example)$',url.hostname),r
+        key=(url.hostname.lower(),url.path.rstrip('/') or '/',tuple(sorted(parse_qsl(url.query,keep_blank_values=True))))
+        assert key not in urls,r
+        urls.add(key)
+        assert re.fullmatch(r'source:[a-f0-9]{16,32}',r['id']) and r['id'] not in ids,r
+        ids.add(r['id'])
         assert r['status']=='pending' and r['kind'] in KINDS and r['domains'],r
         assert len(r['domains'])==len(set(r['domains'])) and set(r['domains'])<=set(DOMAINS),r
-    assert {d for r in rows for d in r['domains']}==set(DOMAINS)
     return rows
 
 def build(check=False):

@@ -30,7 +30,7 @@ function readRoute(){
   const id=location.hash.slice(1);return routes.includes(id)?id:null;
 }
 function navigate(id,{record=true}={}){
-  activePanel=routes.includes(id)?id:null;panelOverride=null;diskPanelHidden=false;
+  activePanel=routes.includes(id)?id:null;panelOverride=null;diskPanelHidden=false;manualIds=null;
   if(record&&location.hash!==(activePanel?'#'+activePanel:'')){
     const here=new URL(location.href);here.hash=activePanel||'';
     window.history.pushState(null,'',here);
@@ -51,7 +51,7 @@ function mountSpace(selectedId=null){
     spaceMode==='curated'?window.ATLAS_SPACE_DATA.curated(db,edition.as_of):window.ATLAS_SPACE_DATA.demo();
   spaceDataset=dataset;
   graphInstance=window.ATLAS_SPACE.mount(mount,dataset,{
-    mode:spaceMode,selectedId,
+    mode:spaceMode,selectedId,onRequestHypothesis:id=>startManual([id]),
     onNodeSelect(id){
       if(activePanel!=='radar')return;
       diskSelected=id;
@@ -115,11 +115,83 @@ const button = (act,label,id='',cl='') => '<button class="'+cl+'" data-act="'+ac
 function heading(title, text, other=''){
   return '<div class="hero"><div><div class="tag">Open technology &nbsp;/&nbsp; Demo edition</div><h1>'+title+'</h1><p>'+text+'</p></div>'+other+'</div>';
 }
+let sourceRegistry=null,hddDrafts=null,sourceEditor=null,manualView=null,manualIds=null,savedDraftNotice='';
+function localStore(){
+  try{return window.localStorage;}catch{return null;}
+}
+function saveFile(filename,payload){
+  const href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)+'\n'],{type:'application/json'}));
+  const a=document.createElement('a');a.href=href;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(href),1000);
+}
+function applyRegistry(state){
+  window.ATLAS_SOURCE_MAP.setRecords(state.records);
+  if(spaceMode==='sources'){mountSpace();graphInstance?.setRadar?.(activePanel==='radar'?diskConfig():null);}
+  if(activePanel!=='process')render();
+  return state;
+}
+function sourceManager(){
+  return '<div class="hero"><div><div class="tag">Ingestion · source candidates</div><h1>Source registry</h1><p>Amend this local registry to re-run metadata ingestion. Edits never approve a source or alter the curated edition.</p></div></div>'+
+    '<section id="source-editor"></section><div class="aw-detail"><p class="note">Export the registry to propose a Git review. The offline workspace does not crawl these URLs. Approved-feed citation checks remain a separate pipeline.</p></div>';
+}
+function mountSourceManager(){
+  const host=$('#source-editor');
+  if(!host||!window.ATLAS_SOURCE_EDITOR)return;
+  sourceEditor=window.ATLAS_SOURCE_EDITOR.mount(host,{
+    ...sourceRegistry.read(),getState:()=>sourceRegistry.read(),
+    onSave:async r=>applyRegistry(await sourceRegistry.save(r)),
+    onRemove:async id=>applyRegistry(await sourceRegistry.remove(id)),
+    onRetry:async()=>applyRegistry(await sourceRegistry.retry()),
+    onExport:()=>saveFile('source-candidates.json',sourceRegistry.manifest(window.ATLAS_SOURCE_MAP.registry)),
+  });
+}
+function linkedEvidence(){
+  const docs=sourceRecords().map(r=>({id:r.id,title:r.title,url:r.url,
+    description:r.description,status:'Approval pending'}));
+  const claims=db.claims.map(c=>({id:'claim:'+c.id,title:c.title,url:c.source_url,
+    description:c.statement,status:c.status||'Curated'}));
+  return [...docs,...claims];
+}
+function savedHddList(){
+  const evidence=new Set(linkedEvidence().map(e=>e.id));
+  const rows=hddDrafts?.all()||[];
+  return '<div class="heading"><h2>Saved local drafts</h2></div>'+
+   (rows.length?'<div class="cards">'+rows.map(d=>{
+      const missing=d.evidence_refs.filter(id=>!evidence.has(id)).length;
+      return '<article class="panel card"><span class="badge">Untested HDD draft</span><h3>'+html(d.title)+'</h3><p>'+
+        html(d.evidence_refs.length+' evidence links · '+d.assumptions.length+' assumptions')+'</p>'+
+        (missing?'<p class="note">'+missing+' source link(s) since removed; original metadata snapshot retained.</p>':'')+
+        '<div class="actions">'+button('draft-export','Download draft',d.id)+'</div></article>';
+    }).join('')+'</div>':'<p class="note">No manual drafts saved yet.</p>');
+}
+function startManual(ids=[]){
+  manualIds=ids;activePanel='lab';panelOverride=null;diskPanelHidden=false;
+  if(location.hash!=='#lab'){const here=new URL(location.href);here.hash='lab';window.history.pushState(null,'',here);}
+  render();
+}
+function mountManual(){
+  const host=$('#manual-hdd-host');
+  if(!host||!window.ATLAS_MANUAL_HDD)return;
+  manualView=window.ATLAS_MANUAL_HDD.mount(host,{
+    evidence:linkedEvidence(),assumptions:db.assumptions||[],preselectedIds:manualIds||[],
+    onSaved(d){
+      const result=hddDrafts.save(d,linkedEvidence(),sourceRegistry.read().revision);
+      savedDraftNotice=result.persisted?'Saved as an untested local draft.':'Saved for this session; download to keep it.';
+      const list=$('#manual-saved-list');if(list)list.innerHTML='<p class="note" role="status">'+html(savedDraftNotice)+'</p>'+savedHddList();
+      return result;
+    },
+  });
+}
+
 function render(){
   if(!workspace)return;
   const screen=page();
+  if(sourceEditor){sourceEditor.destroy?.();sourceEditor=null;}
+  if(manualView){if(typeof manualView==='function')manualView();else manualView.destroy?.();manualView=null;}
   let content='';
-  if(panelOverride)content=panelOverride;
+  if(screen==='process')content=sourceManager();
+  else if(screen==='lab'&&manualIds)content='<div class="aw-detail">'+button('draft-back','← Experiment register')+'<section id="manual-hdd-host"></section><div id="manual-saved-list"></div></div>';
+  else if(panelOverride)content=panelOverride;
   else if(screen==='radar')content=diskPanel();
   else if(screen==='ask')content=inSourceMode()?sourceAsk():askContent();
   else if(screen!=='space' && inSourceMode())content=sourcePanel(screen);
@@ -129,6 +201,8 @@ function render(){
   else if(screen==='process')content=processView();
   workspace.setPanel(activePanel==='radar'&&diskPanelHidden?null:activePanel,content);
   graphInstance?.setRadar?.(activePanel==='radar'?diskConfig():null);
+  if(screen==='process')mountSourceManager();
+  if(screen==='lab'&&manualIds)mountManual();
 }
 function radarPage(){
   const items=visible();
@@ -194,7 +268,7 @@ function detail(i){
     '<div class="version"><span>'+date(d.date)+'</span><span>'+(d.simulation?'Illustrative decision':html(d.owner))+'</span></div><div class="actions">'+button('propose',icon('branch')+'Propose a change',i.id,'primary')+button('ask','Ask about this',i.id)+button('graph-open','Explore graph',i.id)+button('space-open','Explore in 3D',i.id)+'</div>';
 }
 function claimCard(c){
-  return '<article class="panel card"><span class="micro">'+html(c.status)+'</span><h3>'+html(c.title)+'</h3><p>'+html(c.statement)+'</p><p><strong>Scope:</strong> '+html(c.scope)+'</p>'+(c.excerpt?'<blockquote>'+html(c.excerpt)+'</blockquote>':'')+'<small>'+html(c.locator)+'</small><div class="actions">'+external(c.source_url,c.source_title)+'</div>'+(c.tags||[]).map(t=>'<span class="badge">'+html(t)+'</span> ').join('')+'</article>';
+  return '<article class="panel card"><span class="micro">'+html(c.status)+'</span><h3>'+html(c.title)+'</h3><p>'+html(c.statement)+'</p><p><strong>Scope:</strong> '+html(c.scope)+'</p>'+(c.excerpt?'<blockquote>'+html(c.excerpt)+'</blockquote>':'')+'<small>'+html(c.locator)+'</small><div class="actions">'+external(c.source_url,c.source_title)+button('hdd-from','Draft hypothesis','claim:'+c.id)+'</div>'+(c.tags||[]).map(t=>'<span class="badge">'+html(t)+'</span> ').join('')+'</article>';
 }
 function research(){
   return heading('Evidence library','Read the precise claim, its boundaries and the source passage.')+'<div class="search"><input id="filter" type="search" aria-label="Filter claims" placeholder="Filter by keyword, source or tag"></div><div class="cards" id="claims">'+db.claims.map(claimCard).join('')+'</div>';
@@ -219,7 +293,7 @@ function lab(){
   return heading('Experiments','Inspect an isolated run or draft a test. No production execution.')+
     '<div class="heading"><h2>Assumptions register</h2></div><div class="cards">'+(db.assumptions||[]).map(assumptionCard).join('')+'</div>'+
     '<div class="heading"><h2>Strict HDD hypotheses</h2></div><div class="cards">'+db.hypotheses.map(hypothesisCard).join('')+'</div>'+
-    '<div class="heading"><h2>Recorded results</h2></div><div class="cards">'+db.runs.map(runCard).join('')+'</div>'+button('hdd-open','Draft a hypothesis');
+    '<div class="heading"><h2>Recorded results</h2></div><div class="cards">'+db.runs.map(runCard).join('')+'</div>'+button('hdd-open','Draft from evidence')+savedHddList();
 }
 function processView(){
   const steps=[['Select sources','Approve institutions and feeds, not individual documents. Treat text and links as evidence, never executable instructions.'],['Check claims','A citation anchor check tests the recorded excerpt, not the full meaning or truth of the claim. Review the scope and original source.'],['Curate the vocabulary','Agents can suggest tags. A curator owns the accepted list. Escalate conflicting claims and test requests through a pull request.'],['Expose the gap','Unsupported conclusions stay hypotheses. Define the comparison, metrics and rejection criteria before testing.'],['Run in isolation','Only run approved tests on isolated fixtures. Publish method, outcome and limits, including failed and inconclusive runs.'],['Review the decision','Propose ring changes via a new branch and pull request. The radar records the rationale, reviewer, date and reason to revisit.']];
@@ -274,68 +348,6 @@ function propose(i){
     e.target.oninput=()=>{$('#draft').innerHTML=''};
   };
 }
-let hddAssumptions=[],hddDraft=null,hddCounter=0;
-function hddForm(){
-  const checked=(hddDraft?.assumption_ids||[]);
-  const text=(name,label,type='text')=>'<label class="field">'+label+'<input name="'+name+'" type="'+type+'" value="'+html(hddDraft?.[name]??'')+'" required maxlength="500" '+(type==='number'?'step="any"':'')+'></label>';
-  return '<section class="panel card aw-hdd"><div class="tag">Assumptions register</div><h3>Start with what must be true</h3>'+
-    '<form id="assumption-form"><label class="field">Assumption<input name="statement" required minlength="18" maxlength="400" placeholder="e.g. The replay reflects the target transaction mix"></label>'+
-    '<label class="field">What would disconfirm it?<input name="disconfirm" required minlength="18" maxlength="400"></label>'+
-    '<button>Add assumption</button><div id="assumption-notice" aria-live="polite"></div></form>'+
-    (hddAssumptions.length?'<ul class="hdd-assumption-list">'+hddAssumptions.map(a=>'<li><strong>'+html(a.statement)+'</strong><small>Unvalidated · Disconfirm if: '+html(a.disconfirm)+'</small></li>').join('')+'</ul>':'<p class="note">No draft assumptions yet.</p>')+'</section>'+
-    '<section class="panel card aw-hdd"><div class="tag">HDD / v1 · Untested</div><h3>Draft a hypothesis</h3>'+
-    '<p>Link at least one assumption. State what changes, the outcome you expect, and the evidence that would count as success or failure.</p>'+
-    '<form id="hdd-form">'+
-    '<fieldset><legend>Linked assumptions</legend>'+
-    (hddAssumptions.length?hddAssumptions.map(a=>'<label class="hdd-check"><input type="checkbox" name="assumption" value="'+html(a.id)+'" '+(checked.includes(a.id)?'checked':'')+'> '+html(a.statement)+'</label>').join(''):'<p>Add an assumption above before drafting.</p>')+'</fieldset>'+
-    text('gap','Evidence gap')+text('capability','We believe that…')+text('outcome','Will result in…')+
-    text('baseline','Baseline or comparison')+
-    '<fieldset><legend>We will know we have succeeded when…</legend>'+
-    text('metric','Metric')+text('unit','Unit')+
-    '<label class="field">Comparison<select name="operator"><option value=">=">At least (≥)</option><option value="<=">At most (≤)</option><option value=">">Greater than (&gt;)</option><option value="<">Less than (&lt;)</option><option value="=">Exactly (=)</option></select></label>'+
-    text('threshold','Numeric threshold','number')+text('sample','Sample and minimum size')+text('window','Measurement window')+'</fieldset>'+
-    text('guardrail','Guardrail')+text('disconfirm','Disconfirmation rule')+text('plan','Isolated test plan')+
-    '<button class="primary">Validate draft</button><div id="hdd-preview" aria-live="polite"></div></form>'+
-    '<p><small>Session-local draft only. Export or propose a PR to retain it. Validation does not approve an experiment.</small></p></section>';
-}
-function admissible(s,min){
-  return (s?.trim().match(/[\p{L}\p{N}_-]+/gu)||[]).length>=min&&!/\b(?:TBD|TODO|placeholder)\b|<[^<>]+>/i.test(s);
-}
-function addAssumption(form){
-  const d=Object.fromEntries(new FormData(form));
-  if(!admissible(d.statement,5)||!admissible(d.disconfirm,5)){
-    $('#assumption-notice').textContent='Write a specific assumption and a distinct way to disconfirm it.';return;
-  }
-  if(d.statement.trim().toLowerCase()===d.disconfirm.trim().toLowerCase()){
-    $('#assumption-notice').textContent='The assumption and disconfirmation rule must be distinct.';return;
-  }
-  hddAssumptions.push({id:'draft-assumption-'+(++hddCounter),statement:d.statement.trim(),disconfirm:d.disconfirm.trim(),status:'unvalidated'});
-  if(panelOverride&&!inSourceMode())open('Plan a test','Draft a hypothesis',hddForm());else render();
-}
-function previewHdd(form){
-  const formData=new FormData(form),v=Object.fromEntries(formData);
-  const assume=formData.getAll('assumption');
-  const preview=$('#hdd-preview');
-  if(!assume.length||!assume.every(a=>hddAssumptions.some(x=>x.id===a))){
-    preview.textContent='Link at least one named assumption first.';return;
-  }
-  const fields=['capability','outcome','baseline','guardrail','disconfirm','gap','plan'];
-  const invalid=fields.find(key=>!admissible(v[key],5));
-  const criteria=['metric','window','sample'];
-  if(invalid||criteria.some(key=>!admissible(v[key],2))||!admissible(v.unit,1)||!v.threshold.trim()||!Number.isFinite(Number(v.threshold))){
-    preview.textContent='Use concrete statements and a numeric success threshold. No placeholders.';return;
-  }
-  hddDraft={...v,assumption_ids:assume};
-  const hdd={version:'hdd/v1',capability:v.capability,outcome:v.outcome,baseline:v.baseline,
-    signal:{metric:v.metric,unit:v.unit,operator:v.operator,threshold:Number(v.threshold),sample:v.sample,window:v.window},
-    guardrail:v.guardrail,disconfirm:v.disconfirm};
-  const draft={type:'hypothesis-draft',status:'untested',assumptions:hddAssumptions.filter(a=>assume.includes(a.id)),
-    gap:v.gap,plan:v.plan,hdd};
-  preview.innerHTML='<p class="note">Valid HDD draft · '+assume.length+' linked '+(assume.length===1?'assumption':'assumptions')+' · no outcome claimed</p>'+
-    '<details><summary>Inspect draft fields</summary><pre>'+html(JSON.stringify(draft,null,2))+'</pre></details>'+
-    '<a class="btn" download="hdd-draft.json" href="data:application/json;charset=utf-8,'+html(encodeURIComponent(JSON.stringify(draft,null,2)))+'">Download draft</a>';
-}
-
 const sourceDomains=()=>window.ATLAS_SOURCE_MAP.domains;
 const sourceRecords=()=>window.ATLAS_SOURCE_MAP.records;
 const inSourceMode=()=>spaceMode==='sources';
@@ -345,7 +357,7 @@ function panelHeading(title,copy){
   return '<div class="hero"><div><div class="tag">Source review · pending approval</div><h1>'+html(title)+'</h1><p>'+html(copy)+'</p></div></div>';
 }
 function sourceCard(r){
-  return '<article class="panel card"><div class="pills">'+sourceTag(r.kind)+sourceTag('Approval pending')+'</div><h3>'+html(r.title)+'</h3><small>'+html(r.publisher+' · '+r.domains.join(' / '))+'</small><p>'+html(r.description)+'</p><div class="actions">'+external(r.url,'Open primary source')+button('source-focus','Locate on graph',r.id)+'</div></article>';
+  return '<article class="panel card"><div class="pills">'+sourceTag(r.kind)+sourceTag('Approval pending')+'</div><h3>'+html(r.title)+'</h3><small>'+html(r.publisher+' · '+r.domains.join(' / '))+'</small><p>'+html(r.description)+'</p><div class="actions">'+external(r.url,'Open primary source')+button('source-focus','Locate on graph',r.id)+button('hdd-from','Draft hypothesis',r.id)+'</div></article>';
 }
 function sourceMatches(q,scoped=true){
   const words=q.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
@@ -376,7 +388,7 @@ function sourcePanel(section){
   if(section==='graph')return panelHeading('Evidence lineage','The source graph links real artifacts to the domains and publishing organisations shown here. No inferred claims are drawn.')+domainList();
   if(section==='radar')return panelHeading('Technology radar','No adoption decisions yet for these six domains. Source discovery does not move a radar ring.')+domainList()+
     '<p class="note">The previous sample radar remains available in the Curated demo dataset.</p>';
-  if(section==='lab')return panelHeading('Experiments','No benchmark results yet for these candidate sources. Start with an assumption and an evidence gap, then draft a testable hypothesis.')+hddForm()+
+  if(section==='lab')return panelHeading('Experiments','No benchmark results yet for these candidate sources. Select actual source records, then link an assumption and define the test.')+button('hdd-open','Draft from evidence')+savedHddList()+
     '<p class="note">Drafts are local and untested. Only reviewed, isolated benchmark plans may be run.</p>';
   return panelHeading('Source workflow','These candidates are separate from the approved feed registry. Nothing here triggers ingestion, a verdict or a recommendation.')+
     '<div class="cards"><article class="panel card"><h3>1 · Discover</h3><p>GPT-5.6 Luna located public artifacts and checked their identities and scope.</p></article>'+
@@ -520,7 +532,10 @@ document.addEventListener('click',e=>{
   if(act==='panel-back'){panelOverride=null;render();workspace.panelBody.focus();return;}
   if(act==='source-focus'){locateNode(id);if(matchMedia('(max-width:800px)').matches)navigate(null);return;}
   if(act==='source-domain'){sourceDomain=id;sourceQuery='';navigate('research');return;}
-  if(act==='hdd-open'){if(!inSourceMode())open('Plan a test','Draft a hypothesis',hddForm());else navigate('lab');return;}
+  if(act==='hdd-open'){startManual();return;}
+  if(act==='hdd-from'){startManual([id]);return;}
+  if(act==='draft-back'){navigate('lab');return;}
+  if(act==='draft-export'){const d=hddDrafts.all().find(x=>x.id===id);if(d)saveFile(d.id+'.json',d);return;}
   if(act==='graph-open')focusGraph('technology:'+id);
   if(act==='space-open'&&i){
     spaceMode='curated';mountSpace('technology:'+id);navigate(null);
@@ -567,17 +582,13 @@ document.addEventListener('input',e=>{
   $('#claims').innerHTML=db.claims.filter(c=>JSON.stringify(c).toLowerCase().includes(q)).map(claimCard).join('')||'<p class="empty">No matching claims.</p>';
 });
 document.addEventListener('submit',e=>{
-  if(e.target.id==='assumption-form'){
-    e.preventDefault();addAssumption(e.target);
-  }else if(e.target.id==='ask-form'){
+  if(e.target.id==='ask-form'){
     e.preventDefault();answer($('#question').value);
   }else if(e.target.id==='ask-sources'){
     e.preventDefault();
     const hits=sourceMatches($('#question').value,false).slice(0,8);
     $('#answers').innerHTML='<p class="note">No approved evidence yet. '+(hits.length?'Related primary-source candidates:':'No matching source candidates.')+'</p>'+
       hits.map(sourceCard).join('')+button('hdd-open','Draft an HDD hypothesis');
-  }else if(e.target.id==='hdd-form'){
-    e.preventDefault();previewHdd(e.target);
   }
 });
 $('.skip').addEventListener('click',e=>{e.preventDefault();$('#main').focus();});
@@ -591,6 +602,12 @@ async function init(){
     current=visible().find(e=>latest(e).previous_ring)||visible()[0];
     document.body.classList.add('space-mode');
     workspace=window.ATLAS_WORKSPACE.mount($('#main'),{onNavigate:navigate,onClose:()=>navigate(null),onAsk:()=>ask()});
+    sourceRegistry=window.ATLAS_INGESTION.createRegistry({
+      initial:window.ATLAS_SOURCE_MAP.registry.records,
+      domains:sourceDomains().map(d=>d.name),storage:localStore(),
+    });
+    window.ATLAS_SOURCE_MAP.setRecords(sourceRegistry.read().records);
+    hddDrafts=window.ATLAS_HDD_DRAFTS.create(localStore());
     activePanel=readRoute();mountSpace();render();
   }catch(error){console.error(error);$('#main').innerHTML='<p class="loading">The evidence index could not be opened. Rebuild the snapshot and refresh.</p>'}
 }

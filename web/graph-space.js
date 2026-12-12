@@ -360,7 +360,7 @@
         '<div class="as-section"><i class="as-dot" style="--c:'+n.g.color+'"></i>'+esc(n.type)+' · '+(sources?'Approval pending':n.synthetic?'Synthetic':'Curated demo')+'</div>'+
         '<h2>'+esc(n.label)+'</h2>'+(sources&&n.type!=='domain'?'<p class="as-meta">'+esc([n.publisher,n.kind,n.g.name].filter(Boolean).join(' · '))+'</p>':'')+'<p>'+esc(n.description)+'</p>'+url+
         '<div class="as-actions">'+(radar?'':('<button data-as="focus">'+svg('focus')+'Focus</button><button data-as="isolate">'+(isolated?'Show all':'Isolate')+'</button>'))+
-        (past.length?tool('back','back','Back to previous node'):'')+'</div>'+
+        (past.length?tool('back','back','Back to previous node'):'')+((n.id.startsWith('source:')&&sources||n.id.startsWith('claim:'))?'<button data-as="draft-hdd">Draft hypothesis</button>':'')+'</div>'+
         '<div class="as-neighbors"><div class="as-section">'+fmt(n.neighbors.length)+' connections</div>'+
         n.neighbors.map(v=>row(v.node,(v.out?'→ ':'← ')+v.edge.label+' · '+v.node.type)).join('')+'</div>';
       inspector.scrollTop=0;inspector.hidden=false;help.hidden=results.hidden=true;search.value='';setSpin(false);
@@ -389,6 +389,7 @@
       return hit;
     }
     const actions={
+      'draft-hdd':()=>{if(selected)options.onRequestHypothesis?.(selected.id);},
       focus,reset,close:reset,plus:()=>zoom(1.35),minus:()=>zoom(1/1.35),
       spin:()=>setSpin(!spin),back:()=>inspect(past.pop(),false),
       labels:()=>{labels=!labels;$('[data-as="labels"]').setAttribute('aria-pressed',String(labels));request()},

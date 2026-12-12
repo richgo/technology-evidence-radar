@@ -52,6 +52,33 @@ Review the queued sources in `evidence/source-candidates.json`. The generated
 automatically. To expand the real corpus, review institutions or feeds first,
 then add more distinct primary artifacts without duplicating them as filler.
 
+### Edit sources and rerun ingestion
+
+Open **Sources** to add, amend, or remove a candidate. A change validates the
+registry and rebuilds the graph projection, leaving a run in the panel history.
+A failed ingestion preserves the previous graph. The browser keeps the local
+registry and drafts when its storage is available. Use **Export registry**
+before moving the extracted folder or switching browsers.
+
+The local pipeline ingests **metadata**, not the contents of unapproved URLs.
+Adding a record does not approve it; removing it takes its node and edges out
+of the local graph without rewriting historical drafts. Export the registry
+for a Git PR and regenerate the checked-in projection with
+`python3 build_candidates.py`. CI checks the projection; the reviewed approved
+feed/citation pipeline remains separate.
+
+### Provider boundary
+
+Ingestion calls a narrow `review({records, operation, revision, mode})`
+interface. The default is deterministic and offline. A server host can inject
+a different implementation; the browser does not load a vendor SDK or carry
+credentials. `adapters/copilot-sdk.mjs` is an optional [Copilot SDK adapter](https://github.com/microsoft/copilot-sdk/blob/main/nodejs/README.md)
+for an authenticated host client and an explicit model ID. The host must
+authorise metadata transfer; built-in tools and tool permissions are denied.
+Provider suggestions cannot set approval, change source identities, or supply
+hypothesis outcomes. Tests exercise the SDK shape with a fake client, not a
+live Copilot session.
+
 ### Assumptions and strict HDD
 
 An assumption is a separate record with an identity, a status, an applicability
@@ -65,9 +92,10 @@ capability, expected outcome and a measurable success signal. Atlas also
 requires the baseline, comparison operator and numeric threshold, unit,
 sample, measurement window, guardrail, disconfirmation rule and isolated
 test plan. `python3 atlas.py validate` rejects malformed records, placeholders,
-and missing or unrelated assumptions. The Lab lets you create session-local
-assumptions and link them to an exportable untested draft, not approve or run
-the experiment. A repository reviewer must still review a proposed record.
+and missing or unrelated assumptions. The Lab, Evidence panel or a source/claim inspector lets you draft directly from
+selected records. At least one evidence link and one active assumption are
+required. Saved local drafts retain a source metadata snapshot and registry
+revision. Saving a draft does not approve or run the experiment. A repository reviewer must still review a proposed record.
 
 ## Three Curated demo acceptance journeys
 

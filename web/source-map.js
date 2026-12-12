@@ -11,7 +11,7 @@
   const centers=[[-340,-150,70],[0,-240,-160],[320,-130,105],[330,155,-95],[0,230,145],[-350,140,-95]];
   const domainByName=new Map(domains.map((d,i)=>[d.name,{...d,i}]));
   const clusters=domains.map(d=>({...d}));
-  const records=globalThis.ATLAS_SOURCE_CANDIDATES?.records||[];
+  let records=globalThis.ATLAS_SOURCE_CANDIDATES?.records||[];
   function pos(center,j,count,r){
     const angle=(j+1)*2.3999632297,y=1-2*(j+.5)/Math.max(1,count),k=Math.sqrt(Math.max(0,1-y*y));
     return {x:center[0]+r*Math.cos(angle)*k,y:center[1]+r*y,z:center[2]+r*Math.sin(angle)*k};
@@ -51,5 +51,6 @@
     }
     cache={nodes,edges,clusters};return cache;
   }
-  globalThis.ATLAS_SOURCE_MAP={domains,records,graph,registry:globalThis.ATLAS_SOURCE_CANDIDATES};
+  globalThis.ATLAS_SOURCE_MAP={domains,get records(){return records;},graph,
+    setRecords(next){records=next;cache=undefined;},registry:globalThis.ATLAS_SOURCE_CANDIDATES};
 })();

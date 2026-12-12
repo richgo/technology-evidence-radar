@@ -39,3 +39,5 @@ jobs:
           node tests/unified-browser.cjs
           node --test tests/radar-projection.cjs
           node tests/radar-browser.cjs
+          node --test tests/ingestion.cjs
+          node tests/source-editor-browser.cjs

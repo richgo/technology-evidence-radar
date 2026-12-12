@@ -32,27 +32,8 @@ async function run(){
       assert.match(await page.locator('#as-inspector h2').textContent(),/Agent Payments Protocol/);
       if(width>800)await page.locator('#aw-close').click();
       await page.locator('[data-aw-nav="lab"]').click();
-      const af=page.locator('#assumption-form');
-      await af.locator('[name=statement]').fill('The benchmark fixture reflects the intended workload mix.');
-      await af.locator('[name=disconfirm]').fill('The observed workload is materially different from the benchmark replay.');
-      await af.getByRole('button',{name:'Add assumption'}).click();
-      const h=page.locator('#hdd-form');
-      const text={gap:'No controlled comparison isolates the proposed change today.',
-        capability:'Use a reproducible locally pinned workload replay.',
-        outcome:'Reduce the time to reach a correct result.',
-        baseline:'Use the same fixtures with the current reference worker.',
-        metric:'Reduction in p95 duration',unit:'percent',threshold:'10',
-        sample:'Thirty paired replay cases',window:'During one pinned benchmark run',
-        guardrail:'No loss of correctness on the reference cases.',
-        disconfirm:'The result fails the threshold or loses correctness.',
-        plan:'Run both configurations against the same isolated dataset.'};
-      for(const [k,v] of Object.entries(text))await h.locator('[name='+k+']').fill(v);
-      await h.getByRole('button',{name:'Validate draft'}).click();
-      await page.getByText('Link at least one named assumption first.',{exact:true}).waitFor();
-      await h.locator('[name=assumption]').check();
-      await h.getByRole('button',{name:'Validate draft'}).click();
-      await page.getByText(/Valid HDD draft · 1 linked assumption/).waitFor();
-      await h.getByRole('link',{name:'Download draft'}).waitFor();
+      await page.getByRole('button',{name:'Draft from evidence',exact:true}).click();
+      await page.locator('#manual-hdd-plan').waitFor();
       await page.locator('#aw-close').click();
       await page.locator('#as-dataset').selectOption('curated');
       await page.locator('#as-search').fill('Synthetic replay represents the target query mix');

@@ -21,14 +21,14 @@
   const tau=2*Math.PI;
   const canon = s => String(s).toLowerCase();
   function mount(container,graph,options={}){
-    const synthetic=options.mode!=='curated';
+    const mode=options.mode||'sources',synthetic=mode==='synthetic',sources=mode==='sources';
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const groups=new Map(graph.clusters.map((d,i)=>[d.id,{...d,
       color:/^#[\da-f]{6}$/i.test(d.color)?d.color:'#8af7d7',index:i,nodes:[],edges:[],sprite:new Map()}]));
     const nodes=graph.nodes.map((n,i)=>{
       const g=groups.get(n.cluster)||groups.values().next().value;
       const node={...n,i,g,sx:0,sy:0,scale:1,depth:0,hit:0,neighbors:[],
-        searchable:canon([n.label,n.type,n.cluster,n.id].join(' '))};
+        searchable:canon([n.label,n.type,n.cluster,n.id,n.publisher,n.kind,g.name].join(' '))};
       g.nodes.push(node);return node;
     });
     const byId=new Map(nodes.map(n=>[n.id,n]));
@@ -48,11 +48,11 @@
     }
     const scene=document.createElement('section');scene.className='as-scene';scene.setAttribute('aria-label','Spatial graph explorer');
     scene.innerHTML='<canvas id="as-canvas" tabindex="0" aria-label="Interactive 3D graph. Use arrow keys to orbit, plus and minus to zoom, or search for a node."></canvas>'+
-      '<div class="as-top"><div class="as-title"><div class="as-eyebrow"><i></i>'+ (synthetic?'Synthetic dataset · 3D':'Curated snapshot · 3D')+'</div><h1>Knowledge graph</h1><div class="as-count" id="as-count"></div></div>'+
-      '<div class="as-commands"><div class="as-switch as-glass" role="group" aria-label="Dataset"><button data-as="synthetic" aria-pressed="'+synthetic+'">Synthetic</button><button data-as="curated" aria-pressed="'+!synthetic+'">Curated</button></div>'+
+      '<div class="as-top"><div class="as-title"><div class="as-eyebrow"><i></i>'+ (sources?'Source candidates · 3D':synthetic?'Synthetic dataset · 3D':'Curated snapshot · 3D')+'</div><h1>Knowledge graph</h1><div class="as-count" id="as-count"></div></div>'+
+      '<div class="as-commands"><select id="as-dataset" class="as-switch as-glass" aria-label="Dataset"><option value="sources">Source candidates</option><option value="curated">Curated</option><option value="synthetic">Stress test</option></select>'+
       '<div class="as-search-box as-glass">'+svg('search')+'<input type="search" id="as-search" autocomplete="off" placeholder="Find a node…" aria-label="Search nodes" aria-controls="as-results"><kbd>/</kbd>'+
       '<div id="as-results" class="as-results as-glass" hidden></div></div></div></div>'+
-      '<div class="as-bottom"><div class="as-hint"><strong>'+svg('layers')+(synthetic?'Simulation only · no research findings':'Published evidence · demo decisions labelled')+'</strong><span class="as-desktop">Drag to orbit &nbsp; / &nbsp; Scroll to zoom &nbsp; / &nbsp; Click to inspect</span><span class="as-phone">Drag to orbit · Pinch to zoom · Tap a node</span></div>'+
+      '<div class="as-bottom"><div class="as-hint"><strong>'+svg('layers')+(sources?'Primary sources · approval pending':synthetic?'Simulation only · no research findings':'Historical demo · illustrative decisions')+'</strong><span class="as-desktop">Drag to orbit &nbsp; / &nbsp; Scroll to zoom &nbsp; / &nbsp; Click to inspect</span><span class="as-phone">Drag to orbit · Pinch to zoom · Tap a node</span></div>'+
       '<div class="as-tools as-glass" role="group" aria-label="Camera controls">'+tool('spin','rotate','Auto-rotate','aria-pressed="false"')+tool('labels','labels','Show labels','aria-pressed="true"')+'<i class="as-divider"></i>'+tool('minus','minus','Zoom out')+'<span class="as-zoom">100%</span>'+tool('plus','plus','Zoom in')+tool('reset','reset','Reset view')+'<i class="as-divider"></i>'+tool('help','help','Graph controls')+'</div></div>'+
       '<aside id="as-inspector" class="as-inspector as-float as-glass" aria-label="Node inspector" hidden></aside><aside id="as-help" class="as-glass as-float as-help" hidden>'+tool('help','close','Close help')+'<h2>Explore in 3D</h2><dl><dt>Orbit</dt><dd>Drag or arrow keys</dd><dt>Pan</dt><dd>Shift + drag</dd><dt>Zoom</dt><dd>Scroll, pinch or + / −</dd><dt>Find a node</dt><dd>/ then Enter</dd><dt>Inspect</dt><dd>Click or tap</dd><dt>Reset view</dt><dd>Home</dd><dt>Close panel</dt><dd>Esc</dd></dl><p>Each colour is a domain. Large spheres are hubs. Select a node to reveal its labelled links, then isolate its direct neighbours or follow a connection.</p></aside><div class="as-tip as-glass" hidden></div>';
     container.replaceChildren(scene);
@@ -155,10 +155,18 @@
       for(const n of order){
         n.hit=0;if(!n.visible)continue;
         const hub=n===n.g.hub,tech=n.type==='technology';
-        const radius=(small?(hub?6.1:tech?3.1:1.25):(hub?7.6:tech?6.7:4.4))*n.scale*factor;
+        const radius=(sources?(hub?10:n.type==='publisher'?6.6:4.8):small?(hub?6.1:tech?3.1:1.25):(hub?7.6:tech?6.7:4.4))*n.scale*factor;
         const r=clamp(radius*(w<680?.84:1),.72,15);
         n.hit=r;
         ctx.globalAlpha=small?clamp(.75+n.depth/size*.37,.36,1):1;
+        if(sources&&(hub||n.type==='publisher')){
+          ctx.strokeStyle=n.g.color+(hub?'a5':'8c');ctx.lineWidth=1;
+          ctx.beginPath();ctx.arc(n.sx,n.sy,r+(hub?4:2),0,tau);ctx.stroke();
+          if(hub){
+            ctx.strokeStyle=n.g.color+'4a';
+            ctx.beginPath();ctx.arc(n.sx,n.sy,r+8,0,tau);ctx.stroke();
+          }
+        }
         const diameter=r*3.1;
         ctx.drawImage(r>3.4?n.g.large:n.g.small,n.sx-diameter/2,n.sy-diameter/2,diameter,diameter);
       }
@@ -189,11 +197,14 @@
       bounds=[];
       if(!labels)return;
       if(selected)nameTag(selected,selected.label,0,-32,true);
-      const candidates=isolated||!synthetic?shown:camera.zoom>2.2?shown.filter(n=>n.type==='technology'||n.type==='domain'):hubs;
+      if(sources&&camera.zoom>=1.65&&selected){
+        for(const v of selected.neighbors)nameTag(v.node,v.node.label,0,v.node.sy>cy?24:-24);
+      }
+      const candidates=sources&&!isolated&&camera.zoom<1.65?hubs:isolated||!synthetic?shown:camera.zoom>2.2?shown.filter(n=>n.type==='technology'||n.type==='domain'):hubs;
       for(const n of candidates){
-        if(n===selected||!n.visible)continue;
+        if(n===selected||!n.visible||(sources&&bounds.some(b=>b.n===n)))continue;
         const hub=n===n.g.hub;
-        const title=n.label, offset=hub&&synthetic&&!isolated?clamp(unit*camera.zoom*122,26,88):26;
+        const title=n.label, offset=hub&&(synthetic||sources)&&!isolated?clamp(unit*camera.zoom*122,26,88):26;
         const k=bounds.length;
         const vertical=n.sy>cy?1:-1;
         for(const [x,y] of [[0,vertical*offset],[0,-vertical*offset],[45,28],[-48,-25],[0,25]]){
@@ -247,14 +258,14 @@
       if(isolated)showSet(new Set([n,...n.neighbors.map(v=>v.node)]));
       const url=!n.synthetic&&/^https:\/\//i.test(n.url||'')?'<a href="'+esc(n.url)+'" target="_blank" rel="noopener noreferrer">Open source ↗</a>':'';
       inspector.innerHTML=tool('close','close','Close inspector','class="as-close"')+
-        '<div class="as-section"><i class="as-dot" style="--c:'+n.g.color+'"></i>'+esc(n.type)+' · '+(n.synthetic?'Synthetic':'Curated')+'</div>'+
-        '<h2>'+esc(n.label)+'</h2><p>'+esc(n.description)+'</p>'+url+
+        '<div class="as-section"><i class="as-dot" style="--c:'+n.g.color+'"></i>'+esc(n.type)+' · '+(sources?'Approval pending':n.synthetic?'Synthetic':'Curated demo')+'</div>'+
+        '<h2>'+esc(n.label)+'</h2>'+(sources&&n.type!=='domain'?'<p class="as-meta">'+esc([n.publisher,n.kind,n.g.name].filter(Boolean).join(' · '))+'</p>':'')+'<p>'+esc(n.description)+'</p>'+url+
         '<div class="as-actions"><button data-as="focus">'+svg('focus')+'Focus</button><button data-as="isolate">'+(isolated?'Show all':'Isolate')+'</button>'+
         (past.length?tool('back','back','Back to previous node'):'')+'</div>'+
         '<div class="as-neighbors"><div class="as-section">'+fmt(n.neighbors.length)+' connections</div>'+
         n.neighbors.map(v=>row(v.node,(v.out?'→ ':'← ')+v.edge.label+' · '+v.node.type)).join('')+'</div>';
       inspector.scrollTop=0;inspector.hidden=false;help.hidden=results.hidden=true;search.value='';setSpin(false);
-      focus();
+      focus();options.onNodeSelect?.(n.id);
     }
     function find(){
       const q=canon(search.value.trim());
@@ -278,8 +289,6 @@
       return hit;
     }
     const actions={
-      synthetic:()=>{if(!synthetic)options.onModeChange?.('synthetic')},
-      curated:()=>{if(synthetic)options.onModeChange?.('curated')},
       focus,reset,close:reset,plus:()=>zoom(1.35),minus:()=>zoom(1/1.35),
       spin:()=>setSpin(!spin),back:()=>inspect(past.pop(),false),
       labels:()=>{labels=!labels;$('[data-as="labels"]').setAttribute('aria-pressed',String(labels));request()},
@@ -297,6 +306,8 @@
       if(b.hasAttribute('data-node'))inspect(nodes[Number(b.dataset.node)]);
       else actions[b.dataset.as]?.();
     });
+    $('#as-dataset').value=mode;
+    listen($('#as-dataset'),'change',e=>options.onModeChange?.(e.target.value));
     listen(search,'input',find);listen(search,'focus',find);
     listen(search,'keydown',e=>{
       if(e.key==='Enter'){e.preventDefault();if(suggestions.length){search.blur();inspect(suggestions[0])}}
@@ -363,7 +374,9 @@
     const resizeObserver=new ResizeObserver(resize);resizeObserver.observe(scene);
     count();resize();
     if(options.selectedId&&byId.has(options.selectedId))inspect(byId.get(options.selectedId));
-    return ()=>{live=false;abort.abort();resizeObserver.disconnect();cancelAnimationFrame(frame);scene.remove()};
+    const destroy=()=>{live=false;abort.abort();resizeObserver.disconnect();cancelAnimationFrame(frame);scene.remove()};
+    destroy.focus=id=>{if(!live||!byId.has(id))return false;inspect(byId.get(id));return true};
+    return destroy;
   }
   window.ATLAS_SPACE={mount};
 })();

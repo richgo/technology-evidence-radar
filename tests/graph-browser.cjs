@@ -15,6 +15,7 @@ async function run() {
       p.setDefaultTimeout(5000);
       p.on('pageerror',e=>errors.push(e.message));
       await p.goto(index+'#radar');
+      await p.locator('#as-dataset').selectOption('curated');
       await p.getByRole('heading',{name:'Technology radar'}).waitFor();
       await p.getByRole('button',{name:'Explore graph',exact:true}).click();
       await p.getByRole('heading',{name:'Evidence graph',exact:true}).waitFor();

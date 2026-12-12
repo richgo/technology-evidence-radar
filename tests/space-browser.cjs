@@ -16,6 +16,7 @@ async function run(){
       page.on('pageerror',err=>pageErrors.push(err.message));
       page.setDefaultTimeout(8000);
       await page.goto(url);
+      await page.locator('#as-dataset').selectOption('synthetic');
       await page.getByRole('heading',{name:'Knowledge graph',exact:true}).waitFor();
       const canvas=page.locator('#as-canvas');
       await canvas.waitFor();
@@ -55,7 +56,7 @@ async function run(){
       await page.getByRole('button',{name:'Zoom in',exact:true}).click();
       await page.getByRole('button',{name:'Reset view',exact:true}).click();
       if(width>900){
-        await page.getByRole('button',{name:'Curated',exact:true}).click();
+        await page.locator('#as-dataset').selectOption('curated');
         await page.locator('#as-search').fill('SQLite covering indexes');
         await page.locator('#as-search').press('Enter');
         await page.locator('#as-inspector').getByRole('heading',{name:'SQLite covering indexes',exact:true}).waitFor();
@@ -63,7 +64,7 @@ async function run(){
         await page.locator('#as-search').press('Enter');
         const source=page.locator('#as-inspector').getByRole('link',{name:/Open source/});
         assert.match(await source.getAttribute('href'),/^https:\/\/sqlite\.org\/queryplanner/);
-        await page.getByRole('link',{name:'Radar',exact:true}).click();
+        await page.locator('[data-aw-nav="radar"]').click();
         await page.getByRole('heading',{name:'Technology radar',exact:true}).waitFor();
         await page.getByRole('button',{name:'Explore in 3D',exact:true}).click();
         await page.locator('#as-inspector').getByRole('heading',{name:'SQLite covering indexes',exact:true}).waitFor();

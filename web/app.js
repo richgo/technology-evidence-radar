@@ -22,26 +22,41 @@ const fills = ['#d4eee2','#e0eaff','#faf0d9','#f6e6eb'];
 const colour = ring => tones[rings.indexOf(ring)] || '#42605c';
 const pill = ring => '<span class="badge" style="--tone:'+colour(ring)+';--bg:'+(fills[rings.indexOf(ring)] || '#eef4f1')+'"><i class="key"></i>'+html(ring)+'</span>';
 const date = s => new Date(s+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
-const modal = $('#modal');
 let db, current, edition, domain='', view='radar';
-const routes=['space','radar','graph','research','lab','process'];
-const page=()=>routes.includes(location.hash.slice(1))?location.hash.slice(1):'space';
-let spaceMode='synthetic',spaceSelection=null,unmountSpace=null;
-function mountSpace(){
-  const mount=$('#space-mount');
-  const dataset=spaceMode==='curated'?window.ATLAS_SPACE_DATA.curated(db,edition.as_of):window.ATLAS_SPACE_DATA.demo();
-  if(!window.ATLAS_SPACE){
-    mount.innerHTML='<p class="loading">The 3D assets did not load. Extract the whole ZIP before opening this HTML file.</p>';
+const routes=['radar','graph','research','lab','process','ask'];
+let activePanel=null,panelOverride=null,workspace=null,graphInstance=null,spaceMode='sources';
+const page=()=>activePanel||'space';
+function readRoute(){
+  const id=location.hash.slice(1);return routes.includes(id)?id:null;
+}
+function navigate(id,{record=true}={}){
+  activePanel=routes.includes(id)?id:null;panelOverride=null;
+  if(record&&location.hash!==(activePanel?'#'+activePanel:'')){
+    const here=new URL(location.href);here.hash=activePanel||'';
+    window.history.pushState(null,'',here);
+  }
+  render();
+}
+function mountSpace(selectedId=null){
+  if(graphInstance) {
+    if(typeof graphInstance==='function')graphInstance();else graphInstance.destroy?.();
+    graphInstance=null;
+  }
+  const mount=workspace.graphHost;
+  if(!window.ATLAS_SPACE||!window.ATLAS_SOURCE_MAP){
+    mount.innerHTML='<p class="loading">The 3D assets did not load. Extract the whole ZIP, then open the HTML file.</p>';
     return;
   }
-  const cleanup=window.ATLAS_SPACE.mount(mount,dataset,{
-    mode:spaceMode,selectedId:spaceSelection,
-    onModeChange(mode){
-      if(mode===spaceMode||!['synthetic','curated'].includes(mode))return;
-      spaceMode=mode;spaceSelection=null;render();
-    }
+  const dataset=spaceMode==='sources'?window.ATLAS_SOURCE_MAP.graph():
+    spaceMode==='curated'?window.ATLAS_SPACE_DATA.curated(db,edition.as_of):window.ATLAS_SPACE_DATA.demo();
+  graphInstance=window.ATLAS_SPACE.mount(mount,dataset,{
+    mode:spaceMode,selectedId,
+    onModeChange(mode){if(mode===spaceMode||!['sources','synthetic','curated'].includes(mode))return;spaceMode=mode;panelOverride=null;mountSpace();render();}
   });
-  unmountSpace=typeof cleanup==='function'?cleanup:null;
+}
+function locateNode(id){
+  if(typeof graphInstance?.focus==='function')graphInstance.focus(id);
+  else mountSpace(id);
 }
 const editions = () => db.editions.map(e=>'<option value="'+html(e.id)+'" '+(e.id===edition.id?'selected':'')+'>'+html(e.label)+' · '+date(e.as_of)+'</option>').join('');
 const timeline = item => db.decisions.filter(d=>d.entry===item.id && d.date<=edition.as_of).sort((a,b)=>b.date.localeCompare(a.date));
@@ -56,13 +71,18 @@ function heading(title, text, other=''){
   return '<div class="hero"><div><div class="tag">Open technology &nbsp;/&nbsp; Demo edition</div><h1>'+title+'</h1><p>'+text+'</p></div>'+other+'</div>';
 }
 function render(){
-  if(unmountSpace){unmountSpace();unmountSpace=null;}
+  if(!workspace)return;
   const screen=page();
-  document.body.classList.toggle('space-mode',screen==='space');
-  document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+screen)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-  document.title=({space:'3D Knowledge Graph',radar:'Technology radar',graph:'Evidence graph',research:'Evidence library',lab:'Experiments',process:'How it works'})[screen]+' · Evidence Atlas';
-  $('#main').innerHTML=screen==='space'?'<div id="space-mount"></div>':screen==='graph'?graphPage():screen==='research'?research():screen==='lab'?lab():screen==='process'?processView():radarPage();
-  if(screen==='space')mountSpace();
+  let content='';
+  if(panelOverride)content=panelOverride;
+  else if(screen==='ask')content=inSourceMode()?sourceAsk():askContent();
+  else if(screen!=='space' && inSourceMode())content=sourcePanel(screen);
+  else if(screen==='graph')content=graphPage();
+  else if(screen==='research')content=research();
+  else if(screen==='lab')content=lab();
+  else if(screen==='process')content=processView();
+  else if(screen==='radar')content=radarPage();
+  workspace.setPanel(activePanel,content);
 }
 function radarPage(){
   const items=visible();
@@ -136,30 +156,47 @@ function research(){
 function runCard(r){
   return '<article class="panel card"><span class="badge">'+html(r.status)+'</span><h3>'+html(r.title)+'</h3><p>'+html(r.summary)+'</p><dl>'+Object.entries(r.metrics).map(([k,v])=>'<dt>'+html(k)+'</dt><dd>'+html(typeof v==='object'?JSON.stringify(v):v)+'</dd>').join('')+'</dl><small>'+html(r.recorded_on||'')+(r.independent_replication===false?' · Not an independent replication':'')+'</small></article>';
 }
+function assumptionCard(a){
+  return '<article class="panel card"><span class="badge">Assumption · '+html(a.status)+'</span><h3>'+html(a.title)+'</h3><p>'+html(a.statement)+'</p><p><strong>Disconfirm if:</strong> '+html(a.disconfirm)+'</p></article>';
+}
 function hypothesisCard(h){
-  return '<article class="panel card"><span class="badge">Hypothesis · untested</span><h3>'+html(h.title)+'</h3><p><strong>Gap:</strong> '+html(h.gap)+'</p><p><strong>Test:</strong> '+html(h.plan)+'</p><small>Measures: '+html(h.metrics.join(' · '))+'</small></article>';
+  const v=h.hdd, m=v.signal;
+  const assumptions=h.assumptions.map(id=>db.assumptions.find(a=>a.id===id)).filter(Boolean);
+  return '<article class="panel card"><span class="badge">Hypothesis · '+html(h.status)+'</span><h3>'+html(h.title)+'</h3>'+
+    '<dl class="graph-metrics"><dt>We believe that</dt><dd>'+html(v.capability)+'</dd><dt>Will result in</dt><dd>'+html(v.outcome)+'</dd>'+
+    '<dt>We will know we have succeeded when</dt><dd>'+html(m.metric+' '+m.operator+' '+m.threshold+' '+m.unit)+'</dd>'+
+    '<dt>Baseline</dt><dd>'+html(v.baseline)+'</dd><dt>Sample and window</dt><dd>'+html(m.sample+' · '+m.window)+'</dd>'+
+    '<dt>Guardrail and disconfirmation</dt><dd>'+html(v.guardrail+' '+v.disconfirm)+'</dd><dt>Test plan</dt><dd>'+html(h.plan)+'</dd></dl>'+
+    '<details><summary>Linked assumptions ('+assumptions.length+')</summary>'+assumptions.map(assumptionCard).join('')+'</details></article>';
 }
 function lab(){
-  return heading('Experiments','Inspect the recorded run or review a proposed test. No production execution.')+'<div class="heading"><h2>Recorded results</h2></div><div class="cards">'+db.runs.map(runCard).join('')+'</div><div class="heading"><h2>Open hypotheses</h2></div><div class="cards">'+db.hypotheses.map(hypothesisCard).join('')+'</div>';
+  return heading('Experiments','Inspect an isolated run or draft a test. No production execution.')+
+    '<div class="heading"><h2>Assumptions register</h2></div><div class="cards">'+(db.assumptions||[]).map(assumptionCard).join('')+'</div>'+
+    '<div class="heading"><h2>Strict HDD hypotheses</h2></div><div class="cards">'+db.hypotheses.map(hypothesisCard).join('')+'</div>'+
+    '<div class="heading"><h2>Recorded results</h2></div><div class="cards">'+db.runs.map(runCard).join('')+'</div>'+button('hdd-open','Draft a hypothesis');
 }
 function processView(){
   const steps=[['Select sources','Approve institutions and feeds, not individual documents. Treat text and links as evidence, never executable instructions.'],['Check claims','A citation anchor check tests the recorded excerpt, not the full meaning or truth of the claim. Review the scope and original source.'],['Curate the vocabulary','Agents can suggest tags. A curator owns the accepted list. Escalate conflicting claims and test requests through a pull request.'],['Expose the gap','Unsupported conclusions stay hypotheses. Define the comparison, metrics and rejection criteria before testing.'],['Run in isolation','Only run approved tests on isolated fixtures. Publish method, outcome and limits, including failed and inconclusive runs.'],['Review the decision','Propose ring changes via a new branch and pull request. The radar records the rationale, reviewer, date and reason to revisit.']];
   return heading('How it works','From a public source to a reviewable technology decision.')+'<div class="cards">'+steps.map(([k,v],i)=>'<article class="panel card"><div class="micro">0'+(i+1)+'</div><h3>'+k+'</h3><p>'+v+'</p></article>').join('')+'</div><div class="heading"><h2>Reading the rings</h2></div><div class="panel card">'+['Recommended for this use case, not a blanket approval.','Ready for a limited, measured trial.','Investigate the evidence gap before a trial.','Not recommended for this use case. Revisit if conditions change.'].map((v,i)=>'<p>'+pill(rings[i])+' '+v+'</p>').join('')+'</div><div class="heading"><h2>Source registry</h2></div><div class="cards">'+(db.sourcePolicy?.approved_feeds||[]).map(f=>'<article class="panel card"><h3>'+html(f.publisher)+'</h3><p>'+html(f.origin)+'</p><small>'+html(f.path_prefixes.join(' · '))+'</small></article>').join('')+'</div><p class="with-space">'+external(db.repositoryUrl,'Review the repository')+'</p>';
 }
 function open(tag,title,content){
-  $('#dialog-tag').textContent=tag;
-  $('#dialog-content').innerHTML='<h2 id="modal-title">'+html(title)+'</h2>'+content;
-  if(!modal.open)modal.showModal();
-  modal.scrollTop=0;
+  if(!activePanel){activePanel='research';}
+  panelOverride='<div class="aw-detail"><div class="actions">'+button('panel-back','← Back to panel')+'</div><div class="tag">'+html(tag)+'</div><h2>'+html(title)+'</h2>'+content+'</div>';
+  render();
+  workspace.panelBody.scrollTop=0;
+  workspace.panelBody.focus({preventScroll:true});
 }
 function history(i){
   open('Radar history',i.title,timeline(i).map(d=>'<article class="panel card"><div class="pills">'+(d.previous_ring?pill(d.previous_ring)+icon('right'):'')+pill(d.ring)+'</div><small>'+date(d.date)+' · '+html(d.owner)+(d.simulation?' · Simulation':'')+'</small><p>'+html(d.reason)+'</p><p><strong>Revisit:</strong> '+html(d.revisit)+'</p><div class="actions">'+(detailRun(d)?button('run','Inspect benchmark',d.run,'action'):'')+(d.pr?external(d.pr,'Pull request'):'')+'</div></article>').join(''));
 }
+function askContent(i){
+  return '<div class="hero"><div><h1>Ask the atlas</h1><p>This demo searches the curated index locally; it does not generate findings.</p></div></div>'+
+  '<form id="ask-form" class="search"><label class="field">Research question<input required id="question" placeholder="What can a covering index prove?" value="'+html(i?.title||'')+'"></label><button class="primary">Find evidence</button></form><div id="answers" aria-live="polite"></div>';
+}
 function ask(i){
-  open('Curated index · keyword matching','Ask the atlas','<p class="subtle">Search the current evidence and test proposals. This demo does not call a language model.</p><form id="ask-form" class="search"><input required id="question" aria-label="Research question" placeholder="What can a covering index prove?" value="'+html(i?.title||'')+'"><button class="primary">Find evidence</button></form><div id="answers" aria-live="polite"></div>');
-  $('#question').focus();
-  $('#ask-form').onsubmit=e=>{e.preventDefault();answer($('#question').value)};
-  if(i)answer(i.title);
+  navigate('ask');
+  if(i&&!inSourceMode()){panelOverride=askContent(i);render();answer(i.title);}
+  $('#question')?.focus();
 }
 function answer(q){
   const ignore=new Set('can will what which does make work have should would that this with from about could need there their those these when where then into improve using use more less'.split(' '));
@@ -169,7 +206,7 @@ function answer(q){
   const subject=hit?.n?hit.i:null;
   const plans=db.hypotheses.filter(h=>h.entry===subject?.id);
   $('#answers').innerHTML=(subject?'<h3>Related evidence · '+html(subject.title)+'</h3><p class="subtle">A matching passage does not establish the entire premise of your question.</p>'+linked(subject).map(claimCard).join(''):'<p class="note">Insufficient evidence in this index. No matching claim was found.</p>')+
-  (plans.length?plans.map(hypothesisCard).join(''):'<div class="panel card"><span class="badge">Hypothesis needed</span><p>'+html(q)+'</p><p>Define a measurable outcome against a baseline, set a rejection threshold, then compare both approaches on the same isolated fixture. Record failure cases and uncertainty.</p></div>');
+  (plans.length?plans.map(hypothesisCard).join(''):'<div class="panel card"><span class="badge">Hypothesis needed</span><p>'+html(q)+'</p><p>Not a hypothesis yet. Draft one with a linked assumption and measurable success and rejection criteria.</p>'+button('hdd-open','Draft with HDD')+'</div>');
 }
 function propose(i){
   const d=latest(i);
@@ -191,11 +228,126 @@ function propose(i){
     e.target.oninput=()=>{$('#draft').innerHTML=''};
   };
 }
+let hddAssumptions=[],hddDraft=null,hddCounter=0;
+function hddForm(){
+  const checked=(hddDraft?.assumption_ids||[]);
+  const text=(name,label,type='text')=>'<label class="field">'+label+'<input name="'+name+'" type="'+type+'" value="'+html(hddDraft?.[name]??'')+'" required maxlength="500" '+(type==='number'?'step="any"':'')+'></label>';
+  return '<section class="panel card aw-hdd"><div class="tag">Assumptions register</div><h3>Start with what must be true</h3>'+
+    '<form id="assumption-form"><label class="field">Assumption<input name="statement" required minlength="18" maxlength="400" placeholder="e.g. The replay reflects the target transaction mix"></label>'+
+    '<label class="field">What would disconfirm it?<input name="disconfirm" required minlength="18" maxlength="400"></label>'+
+    '<button>Add assumption</button><div id="assumption-notice" aria-live="polite"></div></form>'+
+    (hddAssumptions.length?'<ul class="hdd-assumption-list">'+hddAssumptions.map(a=>'<li><strong>'+html(a.statement)+'</strong><small>Unvalidated · Disconfirm if: '+html(a.disconfirm)+'</small></li>').join('')+'</ul>':'<p class="note">No draft assumptions yet.</p>')+'</section>'+
+    '<section class="panel card aw-hdd"><div class="tag">HDD / v1 · Untested</div><h3>Draft a hypothesis</h3>'+
+    '<p>Link at least one assumption. State what changes, the outcome you expect, and the evidence that would count as success or failure.</p>'+
+    '<form id="hdd-form">'+
+    '<fieldset><legend>Linked assumptions</legend>'+
+    (hddAssumptions.length?hddAssumptions.map(a=>'<label class="hdd-check"><input type="checkbox" name="assumption" value="'+html(a.id)+'" '+(checked.includes(a.id)?'checked':'')+'> '+html(a.statement)+'</label>').join(''):'<p>Add an assumption above before drafting.</p>')+'</fieldset>'+
+    text('gap','Evidence gap')+text('capability','We believe that…')+text('outcome','Will result in…')+
+    text('baseline','Baseline or comparison')+
+    '<fieldset><legend>We will know we have succeeded when…</legend>'+
+    text('metric','Metric')+text('unit','Unit')+
+    '<label class="field">Comparison<select name="operator"><option value=">=">At least (≥)</option><option value="<=">At most (≤)</option><option value=">">Greater than (&gt;)</option><option value="<">Less than (&lt;)</option><option value="=">Exactly (=)</option></select></label>'+
+    text('threshold','Numeric threshold','number')+text('sample','Sample and minimum size')+text('window','Measurement window')+'</fieldset>'+
+    text('guardrail','Guardrail')+text('disconfirm','Disconfirmation rule')+text('plan','Isolated test plan')+
+    '<button class="primary">Validate draft</button><div id="hdd-preview" aria-live="polite"></div></form>'+
+    '<p><small>Session-local draft only. Export or propose a PR to retain it. Validation does not approve an experiment.</small></p></section>';
+}
+function admissible(s,min){
+  return (s?.trim().match(/[\p{L}\p{N}_-]+/gu)||[]).length>=min&&!/\b(?:TBD|TODO|placeholder)\b|<[^<>]+>/i.test(s);
+}
+function addAssumption(form){
+  const d=Object.fromEntries(new FormData(form));
+  if(!admissible(d.statement,5)||!admissible(d.disconfirm,5)){
+    $('#assumption-notice').textContent='Write a specific assumption and a distinct way to disconfirm it.';return;
+  }
+  if(d.statement.trim().toLowerCase()===d.disconfirm.trim().toLowerCase()){
+    $('#assumption-notice').textContent='The assumption and disconfirmation rule must be distinct.';return;
+  }
+  hddAssumptions.push({id:'draft-assumption-'+(++hddCounter),statement:d.statement.trim(),disconfirm:d.disconfirm.trim(),status:'unvalidated'});
+  if(panelOverride&&!inSourceMode())open('Plan a test','Draft a hypothesis',hddForm());else render();
+}
+function previewHdd(form){
+  const formData=new FormData(form),v=Object.fromEntries(formData);
+  const assume=formData.getAll('assumption');
+  const preview=$('#hdd-preview');
+  if(!assume.length||!assume.every(a=>hddAssumptions.some(x=>x.id===a))){
+    preview.textContent='Link at least one named assumption first.';return;
+  }
+  const fields=['capability','outcome','baseline','guardrail','disconfirm','gap','plan'];
+  const invalid=fields.find(key=>!admissible(v[key],5));
+  const criteria=['metric','window','sample'];
+  if(invalid||criteria.some(key=>!admissible(v[key],2))||!admissible(v.unit,1)||!v.threshold.trim()||!Number.isFinite(Number(v.threshold))){
+    preview.textContent='Use concrete statements and a numeric success threshold. No placeholders.';return;
+  }
+  hddDraft={...v,assumption_ids:assume};
+  const hdd={version:'hdd/v1',capability:v.capability,outcome:v.outcome,baseline:v.baseline,
+    signal:{metric:v.metric,unit:v.unit,operator:v.operator,threshold:Number(v.threshold),sample:v.sample,window:v.window},
+    guardrail:v.guardrail,disconfirm:v.disconfirm};
+  const draft={type:'hypothesis-draft',status:'untested',assumptions:hddAssumptions.filter(a=>assume.includes(a.id)),
+    gap:v.gap,plan:v.plan,hdd};
+  preview.innerHTML='<p class="note">Valid HDD draft · '+assume.length+' linked '+(assume.length===1?'assumption':'assumptions')+' · no outcome claimed</p>'+
+    '<details><summary>Inspect draft fields</summary><pre>'+html(JSON.stringify(draft,null,2))+'</pre></details>'+
+    '<a class="btn" download="hdd-draft.json" href="data:application/json;charset=utf-8,'+html(encodeURIComponent(JSON.stringify(draft,null,2)))+'">Download draft</a>';
+}
+
+const sourceDomains=()=>window.ATLAS_SOURCE_MAP.domains;
+const sourceRecords=()=>window.ATLAS_SOURCE_MAP.records;
+const inSourceMode=()=>spaceMode==='sources';
+let sourceDomain='',sourceQuery='';
+const sourceTag=label=>'<span class="badge pending-badge">'+html(label)+'</span>';
+function panelHeading(title,copy){
+  return '<div class="hero"><div><div class="tag">Source review · pending approval</div><h1>'+html(title)+'</h1><p>'+html(copy)+'</p></div></div>';
+}
+function sourceCard(r){
+  return '<article class="panel card"><div class="pills">'+sourceTag(r.kind)+sourceTag('Approval pending')+'</div><h3>'+html(r.title)+'</h3><small>'+html(r.publisher+' · '+r.domains.join(' / '))+'</small><p>'+html(r.description)+'</p><div class="actions">'+external(r.url,'Open primary source')+button('source-focus','Locate on graph',r.id)+'</div></article>';
+}
+function sourceMatches(q,scoped=true){
+  const words=q.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+  if(!words.length)return sourceRecords().filter(r=>!scoped||!sourceDomain||r.domains.includes(sourceDomain));
+  const stop=new Set(['an','the','what','for','do','does','it','a','i','should','we','in','how','and','is','can','our']);
+  const terms=words.filter(x=>!stop.has(x));
+  if(!terms.length)return [];
+  return sourceRecords().filter(r=>!scoped||!sourceDomain||r.domains.includes(sourceDomain)).map(r=>{
+    const corpus=[r.title,r.publisher,r.description,...r.domains].join(' ').toLowerCase();
+    return {r,score:terms.filter(w=>corpus.includes(w)).length};
+  }).filter(x=>x.score).sort((a,b)=>b.score-a.score||a.r.title.localeCompare(b.r.title)).map(x=>x.r);
+}
+function sourceGrid(q){
+  const hits=sourceMatches(q);
+  return '<p class="subtle">'+hits.length+' source candidates · none approved</p><div class="cards">'+hits.map(sourceCard).join('')+'</div>';
+}
+function domainList(){
+  return '<div class="cards">'+sourceDomains().map(d=>{
+    const total=sourceRecords().filter(r=>r.domains.includes(d.name)).length;
+    return '<article class="panel card"><h3>'+html(d.name)+'</h3><p>'+total+' candidate sources</p><div class="actions">'+button('source-domain','Browse sources',d.name)+button('source-focus','Locate domain','domain:'+d.id)+'</div></article>';
+  }).join('')+'</div>';
+}
+function sourcePanel(section){
+  if(section==='research')return panelHeading('Evidence library','Browse primary-source records shortlisted for review. These descriptions are not approved findings.')+
+    '<div class="search"><label class="field">Domain<select id="source-domain"><option value="">All six domains</option>'+
+    sourceDomains().map(d=>'<option '+(sourceDomain===d.name?'selected':'')+'>'+html(d.name)+'</option>').join('')+
+    '</select></label><label class="field">Filter sources<input type="search" id="source-filter" value="'+html(sourceQuery)+'" placeholder="Title, publisher or topic"></label></div><div id="source-results" aria-live="polite">'+sourceGrid(sourceQuery)+'</div>';
+  if(section==='graph')return panelHeading('Evidence lineage','The source graph links real artifacts to the domains and publishing organisations shown here. No inferred claims are drawn.')+domainList();
+  if(section==='radar')return panelHeading('Technology radar','No adoption decisions yet for these six domains. Source discovery does not move a radar ring.')+domainList()+
+    '<p class="note">The previous sample radar remains available in the Curated demo dataset.</p>';
+  if(section==='lab')return panelHeading('Experiments','No benchmark results yet for these candidate sources. Start with an assumption and an evidence gap, then draft a testable hypothesis.')+hddForm()+
+    '<p class="note">Drafts are local and untested. Only reviewed, isolated benchmark plans may be run.</p>';
+  return panelHeading('Source workflow','These candidates are separate from the approved feed registry. Nothing here triggers ingestion, a verdict or a recommendation.')+
+    '<div class="cards"><article class="panel card"><h3>1 · Discover</h3><p>GPT-5.6 Luna located public artifacts and checked their identities and scope.</p></article>'+
+    '<article class="panel card"><h3>2 · Review publishers and feeds</h3><p>'+sourceRecords().length+
+    ' unique documents are pending. Review the site, scope and any redistribution restrictions before admitting a feed.</p>'+external(db.repositoryUrl+'/blob/main/evidence/source-candidates.json','Review candidate manifest')+'</article>'+
+    '<article class="panel card"><h3>3 · Curate, then test</h3><p>Check claim citations separately, record assumptions, pre-register a strict HDD hypothesis, and review any radar changes by pull request.</p></article></div>';
+}
+function sourceAsk(){
+  return '<div class="hero"><div><h1>Ask the atlas</h1><p>Search source metadata. Pending material can suggest what to investigate, not what to conclude.</p></div></div>'+
+    '<form id="ask-sources" class="search"><label class="field">Research question<input required id="question" placeholder="What is AP2?" maxlength="500"></label><button class="primary">Find sources</button></form><div id="answers" aria-live="polite"></div>';
+}
+
 const graphKinds = {
   catalog:['Atlas','#125951'], domain:['Domain','#425f62'],
   technology:['Technology','#125951'], claim:['Claim','#244a9f'],
   source:['Source','#755525'], tag:['Topic tag','#476863'],
-  hypothesis:['Hypothesis','#763d88'], decision:['Decision','#234e79'],
+  assumption:['Assumption','#897242'], hypothesis:['Hypothesis','#763d88'], decision:['Decision','#234e79'],
   run:['Benchmark','#28684b'],
 };
 let graphKey,graphDepth=1,graphTrail=[];
@@ -271,6 +423,7 @@ function graphDetail(g,key){
     claim:()=>'<p>'+html(d.statement)+'</p><p class="graph-note"><strong>Scope:</strong> '+html(d.scope)+'</p>',
     source:()=>d.passages.map(p=>'<p class="graph-note">'+html(p.locator)+'</p><blockquote>'+html(p.excerpt)+'</blockquote>').join('')+'<p>'+external(d.url,'Open original source')+'</p>',
     tag:()=>'<p>Canonical topic tag. Related claims appear here because a curator accepted this tag, not because a model guessed a connection.</p>',
+    assumption:()=>'<p>'+html(d.statement)+'</p><p class="graph-note"><strong>Disconfirm:</strong> '+html(d.disconfirm)+'</p>',
     hypothesis:()=>'<p>'+html(d.gap)+'</p><p class="graph-note"><strong>Test plan:</strong> '+html(d.plan)+'</p>',
     decision:()=>'<p>'+html(d.reason)+'</p><p class="graph-note"><strong>Revisit if:</strong> '+html(d.revisit)+'</p><small>'+date(d.date)+(d.simulation?' · Illustrative decision':'')+'</small>',
     run:()=>'<p>'+html(d.summary)+'</p><dl class="graph-metrics">'+Object.entries(d.metrics).map(([k,v])=>'<dt>'+html(k)+'</dt><dd>'+html(v)+'</dd>').join('')+'</dl>',
@@ -298,7 +451,7 @@ function focusGraph(key, options={}){
   if(!g.nodes.has(key))return;
   if(graphKey!==key && options.record!==false && g.nodes.has(graphKey))graphTrail.push(graphKey);
   graphKey=key;
-  if(page()!=='graph'){location.hash='graph';return;}
+  if(page()!=='graph'){navigate('graph');return;}
   render();
   if(options.inspect) {
     $('#graph-inspector').focus({preventScroll:true});
@@ -315,10 +468,13 @@ document.addEventListener('click',e=>{
     if(act==='select'&&matchMedia('(max-width:850px)').matches)$('#detail').scrollIntoView({block:'start'});
     if(!e.detail) [...document.querySelectorAll('[data-act]')].find(x=>x.dataset.act===act&&x.dataset.id===id)?.focus({preventScroll:true});
   }
+  if(act==='panel-back'){panelOverride=null;render();workspace.panelBody.focus();return;}
+  if(act==='source-focus'){locateNode(id);if(matchMedia('(max-width:800px)').matches)navigate(null);return;}
+  if(act==='source-domain'){sourceDomain=id;sourceQuery='';navigate('research');return;}
+  if(act==='hdd-open'){if(!inSourceMode())open('Plan a test','Draft a hypothesis',hddForm());else navigate('lab');return;}
   if(act==='graph-open')focusGraph('technology:'+id);
   if(act==='space-open'&&i){
-    spaceMode='curated';spaceSelection='technology:'+id;
-    location.hash='space';
+    spaceMode='curated';mountSpace('technology:'+id);navigate(null);
   }
   if(act==='graph-node')focusGraph(id,{inspect:true});
   if(act==='graph-home')focusGraph('catalog:atlas',{inspect:true});
@@ -340,28 +496,49 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.target.matches('g.blip, g.graph-node')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
 document.addEventListener('change',e=>{
-  if(e.target.id==='graph-jump'){if(e.target.value)focusGraph(e.target.value,{inspect:true});return;}
-  if(e.target.id==='edition')edition=db.editions.find(x=>x.id===e.target.value);
-  else if(e.target.id==='domain')domain=e.target.value;else return;
-  render();$('#'+e.target.id)?.focus({preventScroll:true});
+  const id=e.target.id;
+  if(id==='source-domain'){sourceDomain=e.target.value;$('#source-results').innerHTML=sourceGrid(sourceQuery);return;}
+  if(id==='graph-jump'){if(e.target.value)focusGraph(e.target.value,{inspect:true});return;}
+  if(id==='edition'){
+    edition=db.editions.find(x=>x.id===e.target.value);
+    if(spaceMode==='curated')mountSpace();
+  }else if(id==='domain')domain=e.target.value;else return;
+  render();$('#'+id)?.focus({preventScroll:true});
 });
 document.addEventListener('input',e=>{
+  if(e.target.id==='source-filter'){
+    sourceQuery=e.target.value;$('#source-results').innerHTML=sourceGrid(sourceQuery);return;
+  }
   if(e.target.id!=='filter')return;
   const q=e.target.value.toLowerCase().trim();
   $('#claims').innerHTML=db.claims.filter(c=>JSON.stringify(c).toLowerCase().includes(q)).map(claimCard).join('')||'<p class="empty">No matching claims.</p>';
 });
-$('#ask').onclick=()=>ask();
-$('#close').onclick=()=>modal.close();
-modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()}});
+document.addEventListener('submit',e=>{
+  if(e.target.id==='assumption-form'){
+    e.preventDefault();addAssumption(e.target);
+  }else if(e.target.id==='ask-form'){
+    e.preventDefault();answer($('#question').value);
+  }else if(e.target.id==='ask-sources'){
+    e.preventDefault();
+    const hits=sourceMatches($('#question').value,false).slice(0,8);
+    $('#answers').innerHTML='<p class="note">No approved evidence yet. '+(hits.length?'Related primary-source candidates:':'No matching source candidates.')+'</p>'+
+      hits.map(sourceCard).join('')+button('hdd-open','Draft an HDD hypothesis');
+  }else if(e.target.id==='hdd-form'){
+    e.preventDefault();previewHdd(e.target);
+  }
+});
 $('.skip').addEventListener('click',e=>{e.preventDefault();$('#main').focus();});
-window.addEventListener('hashchange',()=>{if(db){render();window.scrollTo(0,0)}});
-matchMedia('(max-width:570px)').addEventListener('change',()=>{if(db&&['radar','graph'].includes(page()))render()});
+window.addEventListener('popstate',()=>{if(db)navigate(readRoute(),{record:false});});
+window.addEventListener('hashchange',()=>{if(db&&activePanel!==readRoute())navigate(readRoute(),{record:false});});
+matchMedia('(max-width:570px)').addEventListener('change',()=>{if(db&&['radar','graph'].includes(page())&&!panelOverride)render()});
 async function init(){
   try{
     db=window.ATLAS_DATA||await fetch('/data.json').then(r=>{if(!r.ok)throw Error('Index unavailable');return r.json()});
     edition=db.editions.at(-1);
     current=visible().find(e=>latest(e).previous_ring)||visible()[0];
-    render();$('#ask').disabled=false;
+    document.body.classList.add('space-mode');
+    workspace=window.ATLAS_WORKSPACE.mount($('#main'),{onNavigate:navigate,onClose:()=>navigate(null),onAsk:()=>ask()});
+    activePanel=readRoute();mountSpace();render();
   }catch(error){console.error(error);$('#main').innerHTML='<p class="loading">The evidence index could not be opened. Rebuild the snapshot and refresh.</p>'}
 }
 init();

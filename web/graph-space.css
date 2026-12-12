@@ -114,3 +114,44 @@
   .as-scene .as-help{max-height:55%}
 }
 .as-scene .as-help>button:first-child{position:absolute;right:10px;top:10px}
+/* The orbit area itself can contract when the reading pane is open. */
+.as-scene #as-dataset{display:block;font-size:13px;min-height:44px;padding:8px 10px;border-radius:11px;background-color:#101e38;color:#e4efff;max-width:100%}
+.as-scene .as-meta{margin:0 0 11px;color:#97ecd9;font-size:12px}
+@container (max-width:980px){
+ .as-scene .as-top,.as-scene .as-bottom{left:20px;right:20px}
+ .as-scene .as-commands{flex-direction:column-reverse;align-items:flex-end;gap:7px}
+ .as-scene .as-float{top:138px;max-height:calc(100% - 228px)}
+ .as-scene .as-hint{max-width:42%}
+ .as-scene .as-hint span{max-width:235px}
+ .as-scene .as-search-box{z-index:1}
+ .as-scene #as-dataset{min-height:36px;padding:6px 9px}
+}
+@container (max-width:680px){
+ .as-scene .as-top{top:15px;left:14px;right:14px;display:block}
+ .as-scene .as-title{max-width:100%}
+ .as-scene .as-eyebrow{font-size:9px;letter-spacing:1.1px}
+ .as-scene h1{font-size:clamp(22px,6.5cqw,31px);line-height:1.2;margin:5px 0}
+ .as-scene .as-count{font-size:12px}
+ .as-scene .as-commands{margin-top:11px;display:block}
+ .as-scene #as-dataset{position:absolute;right:0;top:21px;max-width:42%;padding:5px 3px;font-size:12px;min-height:30px;border-radius:8px}
+ .as-scene .as-search-box{width:100%}
+ .as-scene #as-search{width:100%;font-size:16px;height:37px}
+ .as-scene .as-commands kbd,.as-scene .as-desktop{display:none}
+ .as-scene .as-results{width:100%;max-height:42dvh}
+ .as-scene .as-bottom{left:12px;right:12px;bottom:12px;align-items:center;flex-direction:column-reverse;gap:8px}
+ .as-scene .as-tools{max-width:100%;gap:0}
+ .as-scene .as-tools button{min-width:32px}
+ .as-scene .as-tools .as-zoom{min-width:42px}
+ .as-scene .as-hint{max-width:100%;font-size:11px;text-align:center;gap:0}
+ .as-scene .as-hint strong{justify-content:center}
+ .as-scene .as-phone{display:block}
+ .as-scene:has(.as-float:not([hidden])) .as-hint{display:none}
+ .as-scene .as-float{top:auto;left:10px;right:10px;bottom:72px;width:auto;max-height:41%;padding:16px}
+ .as-scene .as-float h2{font-size:23px}
+ .as-scene .as-actions{margin:11px 0}
+ .as-scene .as-help{max-height:55%}
+}
+@container (max-width:370px){
+ .as-scene #as-dataset{top:18px;font-size:11px}
+ .as-scene h1{font-size:20px}
+}

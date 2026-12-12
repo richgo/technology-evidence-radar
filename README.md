@@ -13,39 +13,59 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 
 Open http://127.0.0.1:8000. The site is a read-only projection. It does not make any writes or send queries outside the browser.
 
-## Explore the 3D Atlas
+## Open the Atlas
 
-For the GitHub ZIP, extract the **entire archive** before opening
-`web/index.html` in a browser. Do not launch it from inside the ZIP viewer.
+Extract the **entire repository ZIP**, then open `web/index.html` in a browser.
+Do not launch it from inside the ZIP viewer. No server, key or CDN is required.
 
-The default **3D Atlas** opens a deterministic synthetic load test: **6,152
-nodes and 10,012 typed edges across eight technology domains**. Drag to orbit,
-zoom in, and select a node to inspect its edges. Search for **Streaming agent
-interfaces** and follow a link to model serving, observability or evaluation,
-or isolate its neighbourhood to make individual connections easier to read.
-The fictional records have no meaningful research findings or recommendations.
+The 3D graph stays on screen while you open Radar, Lineage, Evidence, Lab,
+Sources or Ask from the tool rail. Drag to orbit, zoom or select a node to
+inspect its edges. The Evidence panel can locate a result in the same graph
+without resetting the camera or replacing the page.
 
-Switch to **Curated** to explore the original source-backed graph. To start
-from a specific technology, use **Explore in 3D** on its radar card.
-**Graph tree** retains the accessible two-dimensional lineage view, including
-edition controls. The 3D Curated mode shares the selected radar edition.
-Dates constrain decisions and linked runs; citations and tags are taken from
-the current snapshot. The preview runs offline from local assets and makes
-no calls to an LLM, graph database, or external CDN.
+### Data modes
 
-`web/space-data.js` builds the stress fixture in memory and adapts the real OKF
-projection for the viewer. Nodes have stable identifiers, typed records and
-XYZ positions; edges have source, target and relation labels. Positions are
-visual layout, not similarity scores. This fixture measures browsing and
-rendering at thousands of nodes; it does not validate corpus quality or
-enterprise deployment. Run `node --test tests/space-data.cjs` to check fixture
-integrity and isolation from the curated corpus.
+- **Source candidates** is the default. There are 81 unique real, public
+  primary artifacts across AI SDLC, AI experiences, AI payments, tokenised
+  assets, digital wallets and quantum for financial services. Source nodes link
+  to their original artifacts. Domain and publisher nodes are navigation
+  groupings. Edges are provenance or classification, not verified claims.
+  All records are pending review. GPT-5.6 Luna gathered the candidates and
+  checked artifact identity and scope; the approved feed registry is unchanged.
+- **Curated demo** preserves the separate historical OKF examples and the real
+  SQLite reproduction, with example radar decisions clearly labelled.
+- **Stress test** is a separate synthetic 6,152-node / 10,012-edge rendering
+  fixture. It supplies no research findings, hypotheses for admission, or
+  recommendations. The real-source graph is not yet a thousands-node corpus.
 
-## Three acceptance journeys
+Review the queued sources in `evidence/source-candidates.json`. The generated
+`web/source-candidates.js` is metadata only, reproducible via
+`python3 build_candidates.py`. Nothing downloads or ingests those sources
+automatically. To expand the real corpus, review institutions or feeds first,
+then add more distinct primary artifacts without duplicating them as filler.
+
+### Assumptions and strict HDD
+
+An assumption is a separate record with an identity, a status, an applicability
+scope, what would disconfirm it and, when available, links to evidential claims.
+A hypothesis must reference at least one relevant assumption. The 3D graph and
+Lineage panel show the direction: **assumption → feeds hypothesis**.
+
+The strict `hdd/v1` contract follows the
+[Thoughtworks HDD structure](https://www.thoughtworks.com/en-gb/insights/articles/how-implement-hypothesis-driven-development):
+capability, expected outcome and a measurable success signal. Atlas also
+requires the baseline, comparison operator and numeric threshold, unit,
+sample, measurement window, guardrail, disconfirmation rule and isolated
+test plan. `python3 atlas.py validate` rejects malformed records, placeholders,
+and missing or unrelated assumptions. The Lab lets you create session-local
+assumptions and link them to an exportable untested draft, not approve or run
+the experiment. A repository reviewer must still review a proposed record.
+
+## Three Curated demo acceptance journeys
 
 1. **Find an evidence gap.** Ask whether SQLite covering indexes improve p95 latency. The indexed evidence establishes query plan shape, not workload performance. Open the linked hypothesis and inspect the proposed paired workload, write and storage guardrails.
 2. **Reproduce a finding.** Run `python3 benchmark.py`. The public [SQLite planner docs](https://sqlite.org/queryplanner.html#covidx) describe an index-only path. The fixture compares narrow versus covering indexes on the same in-memory database. It must show a covering plan in the latter case and identical returned rows. It does not establish a speedup. `--record` explicitly refreshes the checked-in result.
-3. **Explain a change.** Select SQLite covering indexes and switch from Baseline to Reproduction edition. The illustrative Assess → Trial recommendation opens the evidence, measured result and reversal criteria. The underlying benchmark is real; the radar decision is simulated. A failed benchmark is not evidence for promotion.
+3. **Explain a change.** In Curated demo, open the Radar panel, select SQLite covering indexes and switch from Baseline to Reproduction edition. The illustrative Assess → Trial recommendation opens the evidence, measured result and reversal criteria. The underlying benchmark is real; the radar decision is simulated. A failed benchmark is not evidence for promotion.
 
 ## Inspect the process
 

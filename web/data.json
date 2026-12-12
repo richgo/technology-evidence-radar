@@ -186,6 +186,42 @@
       "independent_replication": false
     }
   ],
+  "assumptions": [
+    {
+      "type": "assumption",
+      "id": "mcp-fixture-representative",
+      "entry": "mcp-streamable",
+      "title": "The public tool fixture exercises the relevant transport paths",
+      "statement": "The chosen public tool fixture exercises request setup, ordinary operations and graceful failure across the pinned clients.",
+      "disconfirm": "The fixture omits a message type or failure mode that the proposed use case depends on.",
+      "basis": [
+        "mcp-transports"
+      ],
+      "status": "unvalidated"
+    },
+    {
+      "type": "assumption",
+      "id": "sqlite-plan-shape",
+      "entry": "sqlite-covering",
+      "title": "The hot query can use a covering plan",
+      "statement": "The indexed query projects only columns present in the covering index under both trial configurations.",
+      "disconfirm": "Execution plans show table lookups for the measured covering-index queries.",
+      "basis": [
+        "sqlite-avoids-table"
+      ],
+      "status": "unvalidated"
+    },
+    {
+      "type": "assumption",
+      "id": "sqlite-representative-replay",
+      "entry": "sqlite-covering",
+      "title": "Synthetic replay represents the target query mix",
+      "statement": "The synthetic workload captures the selectivity and read/write mix that matter for the target use case.",
+      "disconfirm": "The target workload has a materially different selectivity or read/write ratio from the pinned fixture.",
+      "basis": [],
+      "status": "unvalidated"
+    }
+  ],
   "hypotheses": [
     {
       "type": "hypothesis",
@@ -197,7 +233,27 @@
       "metrics": [
         "Conformance cases passed",
         "Per-client failure categories"
-      ]
+      ],
+      "status": "draft",
+      "assumptions": [
+        "mcp-fixture-representative"
+      ],
+      "hdd": {
+        "version": "hdd/v1",
+        "capability": "Use the same pinned Streamable HTTP server and public test fixture with three pinned clients.",
+        "outcome": "Each client can complete the specified cross-client workflows consistently.",
+        "baseline": "Compare each candidate client with the reference client against the same server revision and fixtures.",
+        "signal": {
+          "metric": "Required matrix cases passing",
+          "unit": "percent",
+          "operator": ">=",
+          "threshold": 100,
+          "sample": "At least 10 scored conformance cases for each of three clients",
+          "window": "One isolated matrix run across the pinned versions"
+        },
+        "guardrail": "Count pass only when expected failure cases are handled without unexpected successes or incorrect side effects.",
+        "disconfirm": "Any required case failing for any pinned client disconfirms the proposed interoperability scope."
+      }
     },
     {
       "type": "hypothesis",
@@ -210,7 +266,28 @@
         "Read p95 latency",
         "Write throughput",
         "Database size"
-      ]
+      ],
+      "status": "draft",
+      "assumptions": [
+        "sqlite-representative-replay",
+        "sqlite-plan-shape"
+      ],
+      "hdd": {
+        "version": "hdd/v1",
+        "capability": "Use a covering index instead of the narrow index on the pinned embedded read workload.",
+        "outcome": "Lower read latency without exceeding write or storage budgets.",
+        "baseline": "Use the narrow index on identical data and replay the same query and write mix.",
+        "signal": {
+          "metric": "Read p95 latency reduction",
+          "unit": "percent",
+          "operator": ">=",
+          "threshold": 10,
+          "sample": "At least 30 paired replays over warm and cold caches",
+          "window": "One isolated run with identical timed replay windows"
+        },
+        "guardrail": "Reject if write throughput drops more than 5 percent or database size grows more than 15 percent.",
+        "disconfirm": "A reduction below 10 percent or any breached write or storage guardrail disconfirms the proposal for this fixture."
+      }
     }
   ],
   "editions": [

@@ -83,7 +83,7 @@
           local([25,-20,14],42),'Illustrates a claim about '+label.toLowerCase()+' on '+OPERATING[index(j,k)]+'. Its scope does not extend beyond that setup.'));
         for(let k=0;k<16;k++)src.push(put(stem+'-s'+k,ARTIFACTS[k%8]+' · '+label+(k>=8?' (comparison)':''),'source',id,
           local([36,-38,6],57),'Fictional '+ARTIFACTS[k%8].toLowerCase()+' for '+label.toLowerCase()+'. No source URL or publication is implied.'));
-        for(let k=0;k<7;k++)h.push(put(stem+'-h'+k,label+': '+MEASURES[index(j,k)]+' hypothesis','hypothesis',id,
+        for(let k=0;k<7;k++)h.push(put(stem+'-h'+k,label+': '+MEASURES[index(j,k)]+' question','question',id,
           local([-26,24,9],52),'Compare a pinned baseline with the proposed change on '+OPERATING[index(j,k)]+'. Agree an acceptable change in '+MEASURES[index(j,k)]+' before running.'));
         for(let k=0;k<9;k++)b.push(put(stem+'-b'+k,RUNS[k]+' · '+label,'benchmark',id,
           local([-42,44,-27],60),'Fictional run design with held-out inputs and a pinned baseline. No measured outcome is recorded.'));
@@ -91,7 +91,7 @@
           local([0,-5,-31],49),'Illustrative radar history. This is not an adoption recommendation; inspect the benchmark that would inform the decision.'));
         for(let k=0;k<c.length;k++){ add(t,c[k],'has claim');add(src[k],c[k],'supports');add(src[k+8],c[k],k%3===0?'contradicts':'contextualises'); }
         for(let k=0;k<h.length;k++){add(t,h[k],'has open question');add(h[k],c[k],'motivated by');}
-        for(let k=0;k<b.length;k++){add(b[k],h[k%h.length],'tests hypothesis');add(b[k],src[(k+3)%src.length],'uses fixture');}
+        for(let k=0;k<b.length;k++){add(b[k],h[k%h.length],'illustrates a test for');add(b[k],src[(k+3)%src.length],'uses fixture');}
         for(let k=0;k<d.length;k++){add(t,d[k],'has radar decision');add(d[k],b[k],'cites benchmark');if(k)add(d[k],d[k-1],'supersedes');}
         if(j>0)add(t,id+'-t'+String(j-1).padStart(2,'0'),'related technology');
       }

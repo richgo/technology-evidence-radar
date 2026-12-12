@@ -34,9 +34,15 @@ window.atlasGraphModel = (db, asOf) => {
         link(claim,'tag:'+tag,'is tagged','groups claim');
       }
     }
+    for (const a of (db.assumptions||[]).filter(a=>a.entry===t.id)) {
+      const key=add('assumption',a.id,a.title,a);
+      link(technology,key,'has assumption','is an assumption about');
+      for(const c of a.basis)link(key,'claim:'+c,'has evidential basis','informs assumption');
+    }
     for (const h of db.hypotheses.filter(h=>h.entry===t.id)) {
       const hypothesis = add('hypothesis',h.id,h.title,h);
       link(technology,hypothesis,'has open hypothesis','tests an open question about');
+      for(const id of h.assumptions)link('assumption:'+id,hypothesis,'feeds hypothesis','depends on assumption');
     }
     let previous;
     for (const d of published) {

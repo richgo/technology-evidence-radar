@@ -7,6 +7,8 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
 
+from hdd import validate_assumption, validate_hypothesis
+
 ROOT = Path(__file__).resolve().parent
 REPOSITORY = "https://github.com/richgo/technology-evidence-radar"
 RINGS = {"Adopt", "Trial", "Assess", "Discount"}
@@ -15,7 +17,8 @@ FIELDS = {
     "entry": ("title","domain","use_case","maturity","strength","summary","claims"),
     "claim": ("title","statement","scope","entry","tags","sources"),
     "decision": ("entry","ring","previous_ring","date","owner","reason","revisit","run","simulation"),
-    "hypothesis": ("title","entry","gap","plan","metrics"),
+    "assumption": ("title","entry","statement","disconfirm","status","basis"),
+    "hypothesis": ("title","entry","gap","plan","metrics","assumptions","hdd","status"),
     "edition": ("label","as_of"),
 }
 ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
@@ -38,7 +41,7 @@ def read_record(p):
     check(kind in FIELDS and record.get("id")==p.stem and ID.fullmatch(p.stem),
           f"{p}: invalid type or ID")
     for field in FIELDS[kind]:
-        check(field in record and (record[field] not in ("",[]) or field=="claims"),
+        check(field in record and (record[field] not in ("",[]) or field in ("claims","basis")),
               f"{p}: missing {field}")
     return record,parts[2]
 
@@ -83,8 +86,11 @@ def projection(root=ROOT, include_demo=True):
     for entry in by["entry"].values():
         check(all(claim in by["claim"] and by["claim"][claim]["entry"]==entry["id"]
                   for claim in entry["claims"]),f"{entry['id']}: broken claim link")
+    for a in by["assumption"].values():
+        validate_assumption(a,by["entry"],by["claim"])
     for h in by["hypothesis"].values():
         check(h["entry"] in by["entry"],f"{h['id']}: unknown entry")
+        validate_hypothesis(h,by["assumption"])
     runs={}
     for p in sorted((ev/"results").glob("*.json")):
         run=json.loads(p.read_text())
@@ -108,7 +114,7 @@ def projection(root=ROOT, include_demo=True):
     editions=sorted(by["edition"].values(),key=lambda x:date.fromisoformat(x["as_of"]))
     return {"repositoryUrl":REPOSITORY,"entries":[a for a in by["entry"].values() if include_demo or a["id"] in history],
             "claims":claim_view,"decisions":decisions,"runs":list(runs.values()),
-            "hypotheses":list(by["hypothesis"].values()),"editions":editions,
+            "assumptions":list(by["assumption"].values()),"hypotheses":list(by["hypothesis"].values()),"editions":editions,
             "sourcePolicy":policy,"publication":"public-source-demo" if include_demo else "non-demo-local-projection"}
 
 def main():
